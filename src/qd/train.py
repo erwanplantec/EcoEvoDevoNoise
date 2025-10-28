@@ -1,0 +1,93 @@
+import jax
+import jax.numpy as jnp
+import jax.random as jr
+import equinox as eqx
+from flax.struct import PyTreeNode
+from typing import Callable
+from jaxtyping import Float, PyTree
+
+from .mutation import MutationFunction
+from ..policy import Policy
+from ..log import Logger
+from .mapelites import MapElitesRepertoire
+
+type RNGKey=jax.Array
+type Genotype=PyTree
+type Repertoire=MapElitesRepertoire
+
+class TrainState(PyTreeNode):
+	repertoire: MapElitesRepertoire
+	steps: int
+
+def make_train_fn(repertoire_cls: type[MapElitesRepertoire], 
+                  mutation_fn: MutationFunction, 
+                  eval_fn: Callable[[Genotype,RNGKey], tuple[Float,Float,PyTree]], 
+                  policy_fctry: Callable[[RNGKey], Policy],
+                  N: int,
+                  K: int,
+                  train_steps: int,
+                  metrics_fn: Callable,
+                  centroids: jax.Array,
+                  *,
+                  nb_devices: int|None=None,
+                  nb_init_genotypes: int|None=None,
+                  mutation_fn_is_batched: bool=False,
+                  logger: Logger|None=None,
+                  return_trace: bool=False,
+                  verbose: bool=False):
+	"""
+	make training function
+	"""
+	if K>0:
+		@jax.vmap
+		def batched_eval_fn(genotype, key):
+			return jax.vmap(eval_fn, in_axes=(None,0))(genotype, jr.split(key, K))
+	else:
+		@jax.vmap
+		def batched_eval_fn(genotype, key):
+			return eval_fn(genotype, key)
+
+	mutation_fn = jax.vmap(mutation_fn) if not mutation_fn_is_batched else mutation_fn
+	# ---
+
+	def _train_step(state: TrainState, key: jax.Array)->tuple[TrainState,dict|None]:
+		
+		key_sample, key_mut, key_eval = jr.split(key, 3)
+		genotypes = state.repertoire.select(key_sample, N).genotypes
+		genotypes = mutation_fn(genotypes, jr.split(key_mut,N))
+		fitnesses, descriptors, extra_scores = batched_eval_fn(genotypes, jr.split(key_eval,N))
+		repertoire, repertoire_infos = state.repertoire.add(genotypes, fitnesses, descriptors, extra_scores)
+
+		state = state.replace(repertoire=repertoire, steps=state.steps+1)
+
+		metrics = metrics_fn(state, genotypes, fitnesses, descriptors, repertoire_infos)
+
+		if logger is not None:
+			logger.log(metrics)
+
+		if verbose:
+			jax.debug.print("\n".join([f"{k}: {v}" for k, v in metrics.items()]))
+
+		aux = metrics if return_trace else None
+
+		return state, aux
+
+	nb_init_genotypes = N if nb_init_genotypes is None else nb_init_genotypes
+
+	def _train(key):
+
+		key_init, key_eval, key_train = jr.split(key, 3)
+		init_genotypes = jax.vmap(lambda key: eqx.filter(policy_fctry(key), eqx.is_array))(jr.split(key_init, nb_init_genotypes))
+		fitnesses, descriptors, extra_scores = batched_eval_fn(init_genotypes, jr.split(key_eval, nb_init_genotypes))
+
+		init_repertoire = repertoire_cls.init(init_genotypes, fitnesses, descriptors, centroids, extra_scores)
+
+		init_state = TrainState(repertoire=init_repertoire, steps=0) #type:ignore
+		
+		results = jax.lax.scan(_train_step, init_state, jr.split(key_train, train_steps))
+
+		return results
+
+	# ---
+
+	return _train

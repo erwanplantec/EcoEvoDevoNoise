@@ -1,0 +1,22 @@
+N: 128
+K: 8
+train_steps: 4096
+
+policy:
+  which: "rand"
+  regulatory_genes: 16
+
+task: 
+  which: "kpx"
+  map: "standard"
+  descriptor: "xy"
+  interface: "se"
+
+repertoire:
+  which: "spe-me"
+
+mutation: 
+  which: "generalized-continuous"
+  sigma_mut: 0.03
+  mut_rate: 1.0
+
