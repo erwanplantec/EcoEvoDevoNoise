@@ -23,8 +23,8 @@ class SpecializationRepertoire(MapElitesRepertoire):
         dists_bds = jnp.linalg.norm(batch_of_descriptors[:,None]-batch_of_descriptors[:,:,None], axis=-1) #N, K, B
         spe_scores = jnp.exp(-dists_bds/0.1).sum(2) / K #N, K
         
-        #batch_of_fitnesses = batch_of_fitnesses.mean(1, keepdims=True).repeat(K, axis=1).reshape(N*K) #N*K
-        batch_of_fitnesses = batch_of_fitnesses.reshape(N * K)
+        batch_of_fitnesses = batch_of_fitnesses.mean(1, keepdims=True).repeat(K, axis=1).reshape(N*K) #N*K
+        #batch_of_fitnesses = batch_of_fitnesses.reshape(N * K)
         batch_of_descriptors = batch_of_descriptors.reshape(N * K, B)
         spe_scores = spe_scores.reshape(N*K)
         batch_of_genotypes = jax.tree.map(

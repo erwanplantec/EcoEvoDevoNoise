@@ -68,7 +68,7 @@ class RAND(DevelopmentalModel):
     position_noise_scale: float
     # ---
     def __init__(self, nb_neurons=1, max_neurons=128, regulatory_genes=8, migratory_genes=4, signalling_genes=2, sensory_genes=1, motor_genes=1,
-                 synaptic_genes=4, synaptic_proteins=4, signalling_proteins=4, max_mitosis=10, mitotic_factor_threshold=10.0, apoptosis_factor_threshold=10.0, 
+                 synaptic_genes=4, synaptic_proteins=4, signalling_proteins=4, max_mitosis=10, mitotic_factor_threshold=20.0, apoptosis_factor_threshold=20.0, 
                  nb_synaptic_rules=1, grn_model="continuous", autonomous_decay=True, dev_iters=400, gene_noise_scale=0.0, position_noise_scale=0.0,
                  neuron_params_genes=1, expression_bounds=(0.0, 1.0), motor_activation_fn=lambda x:x, sensory_activation_fn=lambda x:x, *, key: jax.Array):
         """Initialize the RAND (Regulation based Neural Development) model.
