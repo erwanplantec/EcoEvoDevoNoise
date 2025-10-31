@@ -159,7 +159,7 @@ class RAND(DevelopmentalModel):
         apoptosis_factors = jnp.zeros((self.max_neurons,))
         return RANDState(S, X, mask, mitotic_factors, apoptosis_factors)
     # ---
-    def step(self, state: RANDState, key: jax.Array)->Tuple[RANDState,dict]:
+    def step(self, state: RANDState, key: jax.Array, with_trace: bool=False)->Tuple[RANDState,dict]:
         """Perform one step of development in the RAND model.
         
         This method handles:
@@ -260,7 +260,12 @@ class RAND(DevelopmentalModel):
 
         state = state.replace(X=X, S=S)
 
-        return state, {"state": state, "nb_mitotic": nb_mitotic, "mitotic": mitotic, "population": state.mask.sum()}
+        if with_trace:
+            trace = {"state": state, "nb_mitotic": nb_mitotic, "mitotic": mitotic, "population": state.mask.sum()}
+        else:
+            trace = None
+
+        return state, trace
     # ---
     def do_migration(self, state: RANDState, key: jax.Array)->tuple[RANDState,dict]:
         state, states = jax.lax.scan(lambda s, k: self.step(s, k), state, jr.split(key, self.dev_iters))

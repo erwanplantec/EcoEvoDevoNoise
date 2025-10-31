@@ -36,7 +36,7 @@ class Task(ABC):
         return self.eval(policy_prms, key)
     #-------------------------------------------------------------------
     @abstractmethod
-    def eval(self, policy_prms: PyTree, key: jax.Array):
+    def eval(self, policy_prms: PyTree, key: jax.Array)->tuple[jax.Array, jax.Array, PyTree|None]:
         raise NotImplementedError
 
 

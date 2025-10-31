@@ -13,6 +13,8 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 	occupied = ~jnp.isinf(repertoire.fitnesses)
 	coverage = occupied.sum() / occupied.shape[0]
 	qd_score = jnp.sum(jnp.where(occupied, repertoire.fitnesses+fitness_offset, 0.0))
+	best_fitness = jnp.max(repertoire.fitnesses)
+	avg_fitness = qd_score / occupied.sum()
 
 	return {"coverage": coverage, "qd_score": qd_score}
 

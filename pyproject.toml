@@ -7,7 +7,7 @@ requires-python = ">=3.13"
 dependencies = [
     "equinox>=0.13.2",
     "flax>=0.10.6",
-    "jax<0.6.0",
+    "jax[cuda12]<0.6.0",
     "kheperax>=0.2.0",
     "matplotlib>=3.10.7",
     "qdax>=0.5.0",

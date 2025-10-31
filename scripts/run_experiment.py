@@ -8,108 +8,119 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import equinox as eqx
+import matplotlib.pyplot as plt
 
-from src.qd import REPERTOIRES, MUTATIONS
+from src.qd import REPERTOIRES, MUTATIONS, default_metrics, spe_me_metrics, make_train_fn, MapElitesRepertoire, compute_cvt_centroids
 from src.policy import POLICIES
 from src.tasks import Task, TASKS
 from src.log import WandbLogger
-from src.train import make_train_fn, default_metrics
-
-from kheperax.tasks.main import KheperaxConfig, KheperaxTask
-
-from train import default_metrics
+from src.plot import plot_repertoire
 
 
 def get_kwargs(cfg: dict)->dict:
-	return {k:v for k, v in cfg.items() if k!="which"}
+    return {k:v for k, v in cfg.items() if k!="which"}
 
 def make_algo(cfg: dict):
-	
-	repertoire_cls = REPERTOIRES.get(cfg["repertoire"]["which"], None); assert repertoire_cls is not None
-	repertoire = repertoire_cls(**get_kwargs(cfg["repertoire"]))
-	
-	mutation_cls = MUTATIONS.get(cfg["mutation"]["which"]); assert mutation_cls is not None
-	mutation_fn = mutation_cls(**get_kwargs(cfg["mutation"]))
+    
+    repertoire_cls = REPERTOIRES.get(cfg["repertoire"]["which"], None); assert repertoire_cls is not None
+    
+    mutation_cls = MUTATIONS.get(cfg["mutation"]["which"]); assert mutation_cls is not None
+    mutation_fn = mutation_cls(**get_kwargs(cfg["mutation"]))
 
-	return repertoire, mutation_fn
+    centroids = compute_cvt_centroids(2, 10_000, cfg.get("nb_centroids", 1024), 0.0, 1.0, key=jr.key(0))
+
+    return repertoire_cls, mutation_fn, centroids
 
 def make_policy(cfg: dict):
-	
-	policy_cls = POLICIES.get(cfg["policy"]["which"], None); assert policy_cls is not None
-	policy = policy_cls(**get_kwargs(cfg["policy"]))
+    
+    policy_cls = POLICIES.get(cfg["policy"]["which"], None); assert policy_cls is not None
+    policy = policy_cls(**get_kwargs(cfg["policy"]), key=jr.key(0))
+    policy_fctry = lambda key: eqx.filter(policy_cls(**get_kwargs(cfg["policy"]), key=key), eqx.is_array)
 
-	policy_prms = eqx.filter(policy, eqx.is_array)
-	flat_prms, shaper = ravel_pytree(policy_prms)
-	policy_fctry = lambda key: shaper(jr.normal(key, flat_prms.shape))
+    prms, _ = ravel_pytree(eqx.filter(policy, eqx.is_array))
+    print(f"Number of policy parameters: {len(prms)}")
 
-	return policy, policy_fctry
+    return policy, policy_fctry
 
 def make_task(cfg, policy)->Task:
-	task_cls = TASKS.get(cfg["task"]["which"]); assert task_cls is not None
-	task = task_cls(**get_kwargs(cfg["task"]))
-	return task
-	
+    task_cls = TASKS.get(cfg["task"]["which"]); assert task_cls is not None
+    _, sttcs = eqx.partition(policy, eqx.is_array)
+    prms_to_policy = lambda prms: eqx.combine(prms, sttcs)
+    task = task_cls(prms_to_policy, **get_kwargs(cfg["task"]))
+    return task
+    
 
 def run(args):
 
-	cfg_filename = f"configs/{args.cfg_file}.yml"
-	with open(cfg_filename, "r") as f:
-		cfg = yaml.safe_load(f)
-	print(cfg)
+    cfg_filename = f"configs/{args.cfg_file}.yml"
+    with open(cfg_filename, "r") as f:
+        cfg = yaml.safe_load(f)
+    print(cfg)
 
-	if args.log:
-		logger = WandbLogger(args.project)
-		group = generate_id() 
-	else: 
-		logger = None
-		group = None
+    if args.log:
+        logger = WandbLogger(args.project)
+        group = generate_id() 
+    else: 
+        logger = None
+        group = None
 
-	# 1. define repertoire and mutation function
-	repertoire, mutation_fn = make_algo(cfg)
+    # 1. define repertoire and mutation function
+    repertoire_cls, mutation_fn, centroids = make_algo(cfg)
 
-	# 2. define policy
-	policy, policy_fctry= make_policy(cfg)
+    # 2. define policy
+    policy, policy_fctry = make_policy(cfg)
 
-	# 3, make evaluation function
-	task = make_task(cfg, policy)
+    # 3, make evaluation function
+    task = make_task(cfg, policy)
 
-	train_fn = make_train_fn(repertoire,
-	                         mutation_fn,
-	                         task, 
-	                         policy_fctry,
-	                         N=cfg["N"],
-	                         K=cfg["K"],
-	                         metrics_fn=default_metrics,
-	                         logger=logger, 
-	                         train_steps=cfg["train_steps"])
+    metrics_fn = default_metrics if repertoire_cls==MapElitesRepertoire else spe_me_metrics
 
-	KEY = jr.key(args.seed)
-	keys = jr.split(KEY, args.reps)
-	for r in range(args.reps):
-		key = keys[r]
-		
-		if args.log:
-			assert logger is not None
-			cfg["key_data"] = jr.key_data(key)
-			logger.init(cfg, group=group)
+    train_fn = make_train_fn(repertoire_cls,
+                             mutation_fn,
+                             task, 
+                             policy_fctry,
+                             centroids=centroids,
+                             N=cfg["N"],
+                             K=cfg["K"],
+                             metrics_fn=metrics_fn,
+                             logger=logger, 
+                             train_steps=cfg["train_steps"],
+                             return_trace=False)
 
-		jax.block_until_ready(train_fn(key))
+    KEY = jr.key(args.seed)
+    keys = jr.split(KEY, args.reps)
+    for r in range(args.reps):
+        key = keys[r]
+        
+        if args.log:
+            assert logger is not None
+            cfg["key_data"] = jr.key_data(key)
+            logger.init(cfg, group=group)
 
-		if args.log:
-			assert logger is not None
-			logger.finish()
+        final_state, _ = jax.block_until_ready(train_fn(key))
+
+        if args.log:
+            fig, ax = plt.subplots()
+            plot_repertoire(final_state.repertoire, ax=ax)
+            wandb.log({"repertoire_fitness": wandb.Image(fig)})
+
+            fig, ax = plt.subplots()
+            plot_repertoire(final_state.repertoire, ax=ax, color_attr="spe_scores")
+            wandb.log({"repertoire_spe": wandb.Image(fig)})
+            assert logger is not None
+            logger.finish()
 
 
 if __name__ == '__main__':
-	import argparse
+    import argparse
 
-	parser = argparse.ArgumentParser()
-	parser.add_argument("cfg_file")
-	parser.add_argument("-l", "--log", default=1, type=int)
-	parser.add_argument("-p", "--project", default="ednn", type=str)
-	parser.add_argument("-n", "--name", default="", type=str)
-	parser.add_argument("-r", "--reps", default=1, type=int)
-	parser.add_argument("-s", "--seed", default=0, type=int)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("cfg_file")
+    parser.add_argument("-l", "--log", default=1, type=int)
+    parser.add_argument("-p", "--project", default="ednn", type=str)
+    parser.add_argument("-n", "--name", default="", type=str)
+    parser.add_argument("-r", "--reps", default=1, type=int)
+    parser.add_argument("-s", "--seed", default=0, type=int)
 
-	args = parser.parse_args()	
-	run(args)
+    args = parser.parse_args()	
+    run(args)

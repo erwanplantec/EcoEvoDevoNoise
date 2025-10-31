@@ -1,22 +1,31 @@
-N: 128
-K: 8
-train_steps: 4096
+N: 512
+K: 4
+train_steps: 2048
+nb_centroids: 2048
 
 policy:
   which: "rand"
-  regulatory_genes: 16
+  max_neurons: 64
+  regulatory_genes: 4
+  synaptic_proteins: 4
+  synaptic_genes: 4
+  signalling_genes: 4
+  signalling_proteins: 4
+  migratory_genes: 4
+  max_mitosis: 10
+  nb_synaptic_rules: 4
+  gene_noise_scale: 0.0
 
 task: 
-  which: "kpx"
-  map: "standard"
+  which: "simple"
   descriptor: "xy"
   interface: "se"
 
 repertoire:
-  which: "spe-me"
+  which: "spe_me"
 
 mutation: 
-  which: "generalized-continuous"
+  which: "continuous"
   sigma_mut: 0.03
   mut_rate: 1.0
 

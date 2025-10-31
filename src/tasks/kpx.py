@@ -29,7 +29,7 @@ class KheperaxInterfaceState(PyTreeNode):
 class KheperaxInterfaceSE(Interface):
     #-------------------------------------------------------------------
     def __init__(self, nb_lasers: int=16, max_neuron_force: float=1.0, wheel_speed_gain: float=1.0, 
-                 max_speed: float=10.0, max_distance_to_motor: float=0.5):
+                 max_speed: float=10.0, max_distance_to_motor: float=0.2):
         self.nb_lasers = nb_lasers
         self.max_neuron_force = max_neuron_force
         self.wheel_speed_gain = wheel_speed_gain
@@ -77,7 +77,7 @@ class KheperaxInterfaceSE(Interface):
         right_motor_activation = jnp.clip(right_motor_activations, -self.max_neuron_force, self.max_neuron_force).sum()
         left_wheel_speed = jnp.clip(left_motor_activation*self.wheel_speed_gain, -self.max_speed, self.max_speed)
         right_wheel_speed = jnp.clip(right_motor_activation*self.wheel_speed_gain, -self.max_speed, self.max_speed)
-        action = jnp.array([left_wheel_speed, right_wheel_speed], dtype=jnp.float16)
+        action = jnp.array([left_wheel_speed, right_wheel_speed])
         return action
     #-------------------------------------------------------------------
 

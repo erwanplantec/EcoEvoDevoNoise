@@ -1,0 +1,97 @@
+_wandb:
+    value:
+        cli_version: 0.22.2
+        e:
+            d9yt9rgz2cmrdefp8f4asksc8sexpzaa:
+                cpu_count: 128
+                cpu_count_logical: 256
+                cudaVersion: "12.6"
+                disk:
+                    /:
+                        total: "3778226499584"
+                        used: "3347068719104"
+                email: erpl@itu.dk
+                executable: /home/erwan/workspace/EcoEvoDevoNoise/.venv/bin/python3
+                git:
+                    commit: d2f97480b3173163b03c442da2b269c9a62ecdb7
+                    remote: git@github.com:erwanplantec/EcoEvoDevoNoise.git
+                gpu: NVIDIA RTX 6000 Ada Generation
+                gpu_count: 8
+                gpu_nvidia:
+                    - architecture: Ada
+                      cudaCores: 18176
+                      memoryTotal: "51527024640"
+                      name: NVIDIA RTX 6000 Ada Generation
+                      uuid: GPU-52515648-d79f-07a4-2dff-23f5d98e0298
+                    - architecture: Ada
+                      cudaCores: 18176
+                      memoryTotal: "51527024640"
+                      name: NVIDIA RTX 6000 Ada Generation
+                      uuid: GPU-3c8399d6-0cdb-96e4-edb0-2020ac9bd1a2
+                    - architecture: Ada
+                      cudaCores: 18176
+                      memoryTotal: "51527024640"
+                      name: NVIDIA RTX 6000 Ada Generation
+                      uuid: GPU-ae37f3f5-bdcf-3c82-d56c-227ffc141b03
+                    - architecture: Ada
+                      cudaCores: 18176
+                      memoryTotal: "51527024640"
+                      name: NVIDIA RTX 6000 Ada Generation
+                      uuid: GPU-b9e67271-1b5a-e70f-1beb-3440c3720906
+                    - architecture: Ada
+                      cudaCores: 18176
+                      memoryTotal: "51527024640"
+                      name: NVIDIA RTX 6000 Ada Generation
+                      uuid: GPU-e9d2a806-94d1-7f88-c853-8af4587f0564
+                    - architecture: Ada
+                      cudaCores: 18176
+                      memoryTotal: "51527024640"
+                      name: NVIDIA RTX 6000 Ada Generation
+                      uuid: GPU-3c601ac6-0257-7e90-4f67-cfd22d878503
+                    - architecture: Ada
+                      cudaCores: 18176
+                      memoryTotal: "51527024640"
+                      name: NVIDIA RTX 6000 Ada Generation
+                      uuid: GPU-07687af6-0836-c999-af19-4e7405be15a1
+                    - architecture: Ada
+                      cudaCores: 18176
+                      memoryTotal: "51527024640"
+                      name: NVIDIA RTX 6000 Ada Generation
+                      uuid: GPU-3159bcc4-525d-53ea-787c-f64df0963ead
+                host: disco
+                memory:
+                    total: "540797116416"
+                os: Linux-5.15.0-131-generic-x86_64-with-glibc2.35
+                program: -m scripts.dev
+                python: CPython 3.13.9
+                root: /home/erwan/workspace/EcoEvoDevoNoise
+                startedAt: "2025-10-30T14:36:31.389604Z"
+                writerId: d9yt9rgz2cmrdefp8f4asksc8sexpzaa
+        m: []
+        python_version: 3.13.9
+        t:
+            "1":
+                - 5
+                - 12
+                - 45
+                - 53
+            "2":
+                - 5
+                - 12
+                - 45
+                - 53
+            "3":
+                - 2
+                - 16
+            "4": 3.13.9
+            "5": 0.22.2
+            "12": 0.22.2
+            "13": linux-x86_64
+dev_iters:
+    value: 400
+max_neurons:
+    value: 64
+regulatory_genes:
+    value: 16
+synaptic_proteins:
+    value: 16

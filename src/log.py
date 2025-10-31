@@ -17,8 +17,8 @@ class Logger(ABC):
 	def finish(self, *args, **kwargs):
 		raise NotImplementedError()
 
-def _wandb_clbk(data):
-	wandb.log(data)
+def _wandb_clbk(data, **kwargs):
+	wandb.log(data, **kwargs)
 	return jnp.zeros(())
 
 class WandbLogger(Logger):
@@ -29,8 +29,8 @@ class WandbLogger(Logger):
 	def init(self, config, **kwargs):
 		wandb.init(project=self.project_name, config=config, **kwargs)
 
-	def log(self, data):
-		io_callback(_wandb_clbk, jnp.zeros(()))
+	def log(self, data, **kwargs):
+		io_callback(_wandb_clbk, jnp.zeros(()), data, **kwargs,)
 
 	def finish(self, *args, **kwargs):
 		wandb.finish()

@@ -2,6 +2,7 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import equinox as eqx
+from jax.sharding import PartitionSpec, NamedSharding
 from flax.struct import PyTreeNode
 from typing import Callable
 from jaxtyping import Float, PyTree
@@ -33,6 +34,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                   nb_init_genotypes: int|None=None,
                   mutation_fn_is_batched: bool=False,
                   logger: Logger|None=None,
+				  ckpt_fn: Callable[[TrainState],None]|None=None,
                   return_trace: bool=False,
                   verbose: bool=False):
 	"""
@@ -47,9 +49,20 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
 		def batched_eval_fn(genotype, key):
 			return eval_fn(genotype, key)
 
+	nb_devices = nb_devices if nb_devices is not None else jax.device_count()
+	assert N%nb_devices==0
+	device_mesh = jax.make_mesh((nb_devices,), ("N",))
+	partition = PartitionSpec(("N",))
+	sharding = NamedSharding(device_mesh, partition)
+	batched_eval_fn = jax.jit(
+		batched_eval_fn,
+		in_shardings=sharding, 
+		out_shardings=sharding
+	)
 	mutation_fn = jax.vmap(mutation_fn) if not mutation_fn_is_batched else mutation_fn
+	mutation_fn = jax.jit(mutation_fn, out_shardings=sharding)
 	# ---
-
+	@jax.jit
 	def _train_step(state: TrainState, key: jax.Array)->tuple[TrainState,dict|None]:
 		
 		key_sample, key_mut, key_eval = jr.split(key, 3)
@@ -64,6 +77,9 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
 
 		if logger is not None:
 			logger.log(metrics)
+
+		if ckpt_fn is not None:
+			ckpt_fn(state)
 
 		if verbose:
 			jax.debug.print("\n".join([f"{k}: {v}" for k, v in metrics.items()]))
