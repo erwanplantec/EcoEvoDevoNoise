@@ -1,0 +1,83 @@
+_wandb:
+    value:
+        cli_version: 0.22.2
+        e:
+            y6cczpo7i1apy9cfg8e37erxi5nz2dsq:
+                codePath: ntbks/train.ipynb
+                codePathLocal: ntbks/train.ipynb
+                cpu_count: 64
+                cpu_count_logical: 128
+                cudaVersion: "12.6"
+                disk:
+                    /:
+                        total: "3936322662400"
+                        used: "3685953081344"
+                email: erpl@itu.dk
+                executable: /home/erwan/workspace/evo_devo/EcoEvoDevoNoise/.venv/bin/python
+                git:
+                    commit: 31ca0c0f75be5dd75517e1ca662626a2caf5c6b5
+                    remote: git@github.com:erwanplantec/EcoEvoDevoNoise.git
+                gpu: NVIDIA RTX 6000 Ada Generation
+                gpu_count: 4
+                gpu_nvidia:
+                    - architecture: Ada
+                      cudaCores: 18176
+                      memoryTotal: "51527024640"
+                      name: NVIDIA RTX 6000 Ada Generation
+                      uuid: GPU-70a4cb1c-f05a-833b-cb11-302e43fb7492
+                    - architecture: Ada
+                      cudaCores: 18176
+                      memoryTotal: "51527024640"
+                      name: NVIDIA RTX 6000 Ada Generation
+                      uuid: GPU-9f24d2c6-496c-003a-4a0e-b4060274464a
+                    - architecture: Ada
+                      cudaCores: 18176
+                      memoryTotal: "51527024640"
+                      name: NVIDIA RTX 6000 Ada Generation
+                      uuid: GPU-b901c389-8933-1653-b494-8eaf3485e790
+                    - architecture: Ada
+                      cudaCores: 18176
+                      memoryTotal: "51527024640"
+                      name: NVIDIA RTX 6000 Ada Generation
+                      uuid: GPU-4adc1876-a817-58a0-a123-e316754f17a8
+                host: dada
+                memory:
+                    total: "540615938048"
+                os: Linux-6.8.0-52-generic-x86_64-with-glibc2.35
+                program: /home/erwan/workspace/evo_devo/EcoEvoDevoNoise/ntbks/train.ipynb
+                python: CPython 3.13.9
+                root: /home/erwan/workspace/evo_devo/EcoEvoDevoNoise
+                startedAt: "2025-11-01T10:11:22.624939Z"
+                writerId: y6cczpo7i1apy9cfg8e37erxi5nz2dsq
+        m: []
+        python_version: 3.13.9
+        t:
+            "1":
+                - 5
+                - 12
+                - 45
+                - 53
+            "2":
+                - 5
+                - 12
+                - 45
+                - 53
+            "3":
+                - 2
+                - 16
+            "4": 3.13.9
+            "5": 0.22.2
+            "8":
+                - 1
+            "12": 0.22.2
+            "13": linux-x86_64
+K:
+    value: 4
+"N":
+    value: 512
+policy:
+    value:
+        gene_noise_scale: 0
+        max_mitosis: 64
+        max_neurons: 64
+        regulatory_genes: 8

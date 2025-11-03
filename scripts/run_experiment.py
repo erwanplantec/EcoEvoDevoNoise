@@ -9,6 +9,8 @@ import jax.numpy as jnp
 import jax.random as jr
 import equinox as eqx
 import matplotlib.pyplot as plt
+import pandas as pd
+import numpy as np
 
 from src.qd import REPERTOIRES, MUTATIONS, default_metrics, spe_me_metrics, make_train_fn, MapElitesRepertoire, compute_cvt_centroids
 from src.policy import POLICIES
@@ -107,8 +109,24 @@ def run(args):
             fig, ax = plt.subplots()
             plot_repertoire(final_state.repertoire, ax=ax, color_attr="spe_scores")
             wandb.log({"repertoire_spe": wandb.Image(fig)})
+
             assert logger is not None
+
+            run_path = wandb.run.path #type:ignore
+            
             logger.finish()
+
+            run = wandb.Api().run(run_path)
+            hist: pd.DataFrame = run.history()
+            for var_name in hist.columns:
+                if var_name.startswith("_"): continue
+                vals = hist[var_name].values
+                try:
+                    run.summary[f"auc_{var_name}"] = np.mean(vals) #type: ignore
+                except:
+                    continue
+            run.summary.update()
+
 
 
 if __name__ == '__main__':

@@ -1,5 +1,5 @@
 N: 512
-K: 4
+K: 8
 train_steps: 2048
 nb_centroids: 2048
 

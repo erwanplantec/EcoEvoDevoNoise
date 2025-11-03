@@ -16,7 +16,7 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 	best_fitness = jnp.max(repertoire.fitnesses)
 	avg_fitness = qd_score / occupied.sum()
 
-	return {"coverage": coverage, "qd_score": qd_score}
+	return {"coverage": coverage, "qd_score": qd_score, "avg_fitness": avg_fitness, "best_fitness": best_fitness}
 
 def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,
                     repertoire_infos: PyTree, fitness_offset: float=0.0):

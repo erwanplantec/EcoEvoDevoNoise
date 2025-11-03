@@ -1,0 +1,61 @@
+{
+  "os": "Linux-6.8.0-52-generic-x86_64-with-glibc2.35",
+  "python": "CPython 3.13.9",
+  "startedAt": "2025-11-01T10:26:57.148181Z",
+  "program": "/home/erwan/workspace/evo_devo/EcoEvoDevoNoise/ntbks/train.ipynb",
+  "codePath": "ntbks/train.ipynb",
+  "codePathLocal": "ntbks/train.ipynb",
+  "git": {
+    "remote": "git@github.com:erwanplantec/EcoEvoDevoNoise.git",
+    "commit": "31ca0c0f75be5dd75517e1ca662626a2caf5c6b5"
+  },
+  "email": "erpl@itu.dk",
+  "root": "/home/erwan/workspace/evo_devo/EcoEvoDevoNoise",
+  "host": "dada",
+  "executable": "/home/erwan/workspace/evo_devo/EcoEvoDevoNoise/.venv/bin/python",
+  "cpu_count": 64,
+  "cpu_count_logical": 128,
+  "gpu": "NVIDIA RTX 6000 Ada Generation",
+  "gpu_count": 4,
+  "disk": {
+    "/": {
+      "total": "3936322662400",
+      "used": "3685955424256"
+    }
+  },
+  "memory": {
+    "total": "540615938048"
+  },
+  "gpu_nvidia": [
+    {
+      "name": "NVIDIA RTX 6000 Ada Generation",
+      "memoryTotal": "51527024640",
+      "cudaCores": 18176,
+      "architecture": "Ada",
+      "uuid": "GPU-70a4cb1c-f05a-833b-cb11-302e43fb7492"
+    },
+    {
+      "name": "NVIDIA RTX 6000 Ada Generation",
+      "memoryTotal": "51527024640",
+      "cudaCores": 18176,
+      "architecture": "Ada",
+      "uuid": "GPU-9f24d2c6-496c-003a-4a0e-b4060274464a"
+    },
+    {
+      "name": "NVIDIA RTX 6000 Ada Generation",
+      "memoryTotal": "51527024640",
+      "cudaCores": 18176,
+      "architecture": "Ada",
+      "uuid": "GPU-b901c389-8933-1653-b494-8eaf3485e790"
+    },
+    {
+      "name": "NVIDIA RTX 6000 Ada Generation",
+      "memoryTotal": "51527024640",
+      "cudaCores": 18176,
+      "architecture": "Ada",
+      "uuid": "GPU-4adc1876-a817-58a0-a123-e316754f17a8"
+    }
+  ],
+  "cudaVersion": "12.6",
+  "writerId": "dk48eme8t6o3oljqmhgaz26wihkcgfuk"
+}

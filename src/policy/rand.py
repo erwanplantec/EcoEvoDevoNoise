@@ -46,6 +46,7 @@ class RAND(DevelopmentalModel):
     W_sign: jax.Array
     W_syn: jax.Array
     W_neur: nn.Linear
+    signalling_log_widths: jax.Array
     bias: jax.Array
     tau: jax.Array
     O_syn: jax.Array
@@ -112,7 +113,7 @@ class RAND(DevelopmentalModel):
         total_genes = len(genome)
         self.total_genes = total_genes
         
-        kin, kex, kmigr, kpert, kbias, ksyn, kosyns, ktau, kneur = jr.split(key, 9)
+        kin, kex, kmigr, kpert, kbias, ksyn, kosyns, ktau, kneur, klogwidths = jr.split(key, 10)
 
         self.W_neur = nn.Linear(neuron_params_genes, 3, key=kneur)
         self.W_in = jr.uniform(kin, (total_genes, total_genes), minval=-1.0, maxval=1.0)
@@ -122,6 +123,8 @@ class RAND(DevelopmentalModel):
         
         self.W_migr = jr.normal(kmigr, (migratory_genes,signalling_proteins+5))
         self.W_sign = jr.normal(kpert, (signalling_genes,signalling_proteins))
+
+        self.signalling_log_widths = jr.normal(klogwidths, (signalling_proteins,))
         
         self.W_syn = jr.normal(ksyn, (synaptic_genes,synaptic_proteins))
         self.O_syn = jr.normal(kosyns, (nb_synaptic_rules,synaptic_proteins,synaptic_proteins))
@@ -159,7 +162,7 @@ class RAND(DevelopmentalModel):
         apoptosis_factors = jnp.zeros((self.max_neurons,))
         return RANDState(S, X, mask, mitotic_factors, apoptosis_factors)
     # ---
-    def step(self, state: RANDState, key: jax.Array, with_trace: bool=False)->Tuple[RANDState,dict]:
+    def step(self, state: RANDState, key: jax.Array, with_trace: bool=False)->Tuple[RANDState,dict|None]:
         """Perform one step of development in the RAND model.
         
         This method handles:
@@ -222,10 +225,11 @@ class RAND(DevelopmentalModel):
         
         genes = jax.vmap(self.genes_shaper)(state.S) #N, m
         signals = genes["signalling"]@self.W_sign
+        signalling_widths = jnp.exp(self.signalling_log_widths)*0.1
         def M_(x):
             dists = jnp.square(x[None]-state.X).sum(-1) # N,
-            concentrations = jnp.exp(-dists/0.005) # N, 
-            perts = jnp.sum(concentrations[:,None] * signals * state.mask[:,None], axis=0)
+            concentrations = jnp.exp(-dists[:,None]/signalling_widths[None]) # N,S
+            perts = jnp.sum(concentrations * signals * state.mask[:,None], axis=0)
             return jnp.concatenate([M(x),perts])
         # --- GRN step
         I = jax.vmap(M_)(state.X)
@@ -267,9 +271,9 @@ class RAND(DevelopmentalModel):
 
         return state, trace
     # ---
-    def do_migration(self, state: RANDState, key: jax.Array)->tuple[RANDState,dict]:
-        state, states = jax.lax.scan(lambda s, k: self.step(s, k), state, jr.split(key, self.dev_iters))
-        return state, states
+    def do_migration(self, state: RANDState, key: jax.Array, with_trace: bool=False)->tuple[RANDState,dict|None]:
+        state, trace = jax.lax.scan(lambda s, k: self.step(s, k, with_trace=with_trace), state, jr.split(key, self.dev_iters))
+        return state, trace
     # ---
     def make_network(self, state: RANDState)->Network:
         """Create a neural network from the current developmental state.

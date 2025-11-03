@@ -103,7 +103,8 @@ class MapElitesRepertoire(Repertoire):
         return new_repertoire, infos
     # ---
     @classmethod
-    def init(cls, batch_of_genotypes, #type:ignore
+    def init(cls, 
+             batch_of_genotypes, #type:ignore
              batch_of_fitnesses,
              batch_of_descriptors,
              centroids,

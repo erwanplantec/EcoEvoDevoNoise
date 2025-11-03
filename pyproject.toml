@@ -11,9 +11,13 @@ dependencies = [
     "kheperax>=0.2.0",
     "matplotlib>=3.10.7",
     "qdax>=0.5.0",
+    "wandb>=0.22.2",
 ]
 
 [project.optional-dependencies]
 log = [
     "wandb>=0.22.2",
+]
+data = [
+    "pandas>=2.3.3",
 ]
