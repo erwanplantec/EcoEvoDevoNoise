@@ -8,7 +8,14 @@ from qdax.core.containers.mapelites_repertoire import compute_cvt_centroids, Map
 
 from .mapelites import MapElitesRepertoire
 
-class SpecializationRepertoire(MapElitesRepertoire):
+def compute_specialisation(descriptors, decay_rate: float=0.1):
+    K, B = descriptors.shape
+    dists = jnp.linalg.norm(descriptors[:,None]-descriptors[None], axis=-1)
+    effects = jnp.where(jnp.identity(K, dtype=jnp.bool), 0.0, jnp.exp(-dists/decay_rate))
+    scores = (1/K) * jnp.sum(effects, axis=0)
+    return scores
+
+class SpecialisationRepertoire(MapElitesRepertoire):
     # ---
     spe_scores: jax.Array
     # ---
@@ -16,16 +23,13 @@ class SpecializationRepertoire(MapElitesRepertoire):
             batch_of_genotypes: Float[PyTree, "N ..."], 
             batch_of_fitnesses: Float[jax.Array, "N K"], 
             batch_of_descriptors: Float[jax.Array, "N K B"],
-            batch_of_extra_scores: PyTree):
+            batch_of_extra_scores: PyTree,
+            key=None):
         
         N, K, B = batch_of_descriptors.shape
         num_centroids = self.centroids.shape[0]
-        dists_bds = jnp.linalg.norm(batch_of_descriptors[:,None]-batch_of_descriptors[:,:,None], axis=-1) #N, K, B
-        batch_of_spe_scores = jnp.exp(-dists_bds/0.1).sum(2) / K #N, K
+        batch_of_spe_scores = jax.vmap(compute_specialisation)(batch_of_descriptors)
         
-        #fitness_weights = batch_of_spe_scores / jnp.sum(batch_of_spe_scores, axis=-1, keepdims=True)
-        #batch_of_fitnesses = jnp.sum(batch_of_fitnesses * fitness_weights, axis=1, keepdims=True).repeat(K, 1).reshape(N*K)
-        #batch_of_fitnesses = batch_of_fitnesses.mean(1, keepdims=True).repeat(K, axis=1).reshape(N*K) #N*K
         batch_of_fitnesses = batch_of_fitnesses.reshape(N * K)
         batch_of_descriptors = batch_of_descriptors.reshape(N * K, B)
         batch_of_spe_scores = batch_of_spe_scores.reshape(N*K)
@@ -35,22 +39,6 @@ class SpecializationRepertoire(MapElitesRepertoire):
         )
 
         batch_of_indices = get_cells_indices(batch_of_descriptors, self.centroids)
-
-        # get fitness segment max
-        select_var = batch_of_fitnesses
-        max_vals = jax.ops.segment_max(
-            select_var,
-            batch_of_indices.astype(jnp.int32),
-            num_segments=num_centroids,
-        )
-        cond_values = jnp.take_along_axis(max_vals, batch_of_indices, 0)
-        # put dominated to -jnp.inf
-        batch_of_fitnesses = jnp.where(
-            select_var == cond_values, batch_of_fitnesses, -jnp.inf
-        )
-        batch_of_spe_scores = jnp.where(
-            select_var==cond_values, batch_of_spe_scores, 0.0
-        )
 
         # get addition condition
         repertoire_fitnesses = self.fitnesses
@@ -62,25 +50,47 @@ class SpecializationRepertoire(MapElitesRepertoire):
             repertoire_spe_scores, batch_of_indices, 0
         )
 
-        #addition_condition = batch_of_fitnesses >= current_fitnesses
-
-        #addition_condition = (batch_of_fitnesses > current_fitnesses) | ((batch_of_fitnesses >= current_fitnesses)&(batch_of_spe_scores >= current_spe_scores))
-
-        addition_condition = (
-            ((batch_of_fitnesses>current_fitnesses)&(batch_of_spe_scores>=current_spe_scores))
-            |
-            ((batch_of_spe_scores>current_spe_scores)&(batch_of_fitnesses>=current_fitnesses))
-        )
-
-        # batch_corrected_fitnesses = batch_of_fitnesses*batch_of_spe_scores
-        # current_corrected_fitnesses = current_fitnesses*current_spe_scores
-        # addition_condition =  batch_corrected_fitnesses >= jnp.where(~jnp.isinf(current_corrected_fitnesses), current_corrected_fitnesses, -jnp.inf) 
-
-        #addition_condition = batch_of_spe_scores >= current_spe_scores
-
-        #addition_condition = (batch_of_spe_scores > current_spe_scores) | ((batch_of_fitnesses > current_fitnesses)&(batch_of_spe_scores >= current_spe_scores))
+        addition_condition = (batch_of_fitnesses >= current_fitnesses) & (batch_of_spe_scores >= current_spe_scores)
 
         # assign fake position when relevant : num_centroids is out of bound
+        batch_of_fitnesses = jnp.where(addition_condition, batch_of_fitnesses, -jnp.inf)
+
+        def _keep_best_of_var(select_var):
+            # keep best fitnesses
+            max_vals = jax.ops.segment_max(
+                select_var,
+                batch_of_indices.astype(jnp.int32),
+                num_segments=num_centroids,
+            )
+            cond_values = jnp.take_along_axis(max_vals, batch_of_indices, 0)
+            is_selected = select_var == cond_values
+            return is_selected
+        
+        nb_candidates = jax.ops.segment_sum(addition_condition.astype(int), batch_of_indices.astype(int), num_centroids)
+
+        is_selected = jax.lax.cond(jnp.any(nb_candidates>1),
+                                   _keep_best_of_var,
+                                   lambda *_: jnp.ones(N*K, dtype=bool),
+                                   batch_of_fitnesses)
+        # update addition mask and scores
+        addition_condition = addition_condition & is_selected
+        batch_of_fitnesses = jnp.where(
+            addition_condition, batch_of_fitnesses, -jnp.inf
+        )
+        batch_of_spe_scores = jnp.where(
+            addition_condition, batch_of_spe_scores, 0.0
+        )
+
+        nb_candidates = jax.ops.segment_sum(addition_condition.astype(int), batch_of_indices.astype(int), num_centroids)
+
+        is_selected = jax.lax.cond(jnp.any(nb_candidates>1),
+                                   _keep_best_of_var,
+                                   lambda *_: jnp.ones(N*K, dtype=bool),
+                                   batch_of_spe_scores)
+        # update addition mask and scores
+        addition_condition = addition_condition & is_selected
+
+        # assign fake positions to non selected
         batch_of_indices = jnp.where(
             addition_condition, batch_of_indices, num_centroids
         )
@@ -112,7 +122,7 @@ class SpecializationRepertoire(MapElitesRepertoire):
             self.extra_scores, batch_of_extra_scores
         )
 
-        new_repertoire = SpecializationRepertoire(
+        new_repertoire = SpecialisationRepertoire(
             genotypes=new_repertoire_genotypes,
             fitnesses=new_fitnesses,
             descriptors=new_descriptors,
@@ -122,7 +132,7 @@ class SpecializationRepertoire(MapElitesRepertoire):
         )
 
         infos = {
-            "added": jnp.reshape(addition_condition, (N,K)).any(-1),
+            "nb_added": jnp.reshape(addition_condition, (N,K)).sum(-1), #number of times each gemotype has been added
             "added_full": jnp.reshape(addition_condition, (N,K))
         }
 
@@ -161,3 +171,100 @@ class SpecializationRepertoire(MapElitesRepertoire):
             spe_scores=default_spe_scores,
             extra_scores=extra_scores
         )
+    
+
+class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
+    def add(self, batch_of_genotypes: Float[PyTree, "N ..."], batch_of_fitnesses: jax.Array, batch_of_descriptors: jax.Array, batch_of_extra_scores: PyTree, key: jax.Array):
+        N, K, B = batch_of_descriptors.shape
+        num_centroids = self.centroids.shape[0]
+        batch_of_spe_scores = jax.vmap(compute_specialisation)(batch_of_descriptors)
+        
+        batch_of_fitnesses = batch_of_fitnesses.reshape(N * K)
+        batch_of_descriptors = batch_of_descriptors.reshape(N * K, B)
+        batch_of_spe_scores = batch_of_spe_scores.reshape(N*K)
+        batch_of_genotypes = jax.tree.map(
+            lambda x: x[:,None].repeat(K, axis=1).reshape(N*K, *x.shape[1:]),
+            batch_of_genotypes
+        )
+        batch_of_indices = get_cells_indices(batch_of_descriptors, self.centroids)
+
+        k1, k2 = jr.split(key)
+        current_spe_scores = self.spe_scores
+        current_fitnesses = jnp.where(jr.bernoulli(k1, p=current_spe_scores), self.fitnesses, -jnp.inf)
+        current_fitnesses = current_fitnesses[batch_of_indices]
+
+        addition_condition = (
+            jnp.where(jr.bernoulli(k2, p=batch_of_spe_scores), batch_of_fitnesses, -jnp.inf) > current_fitnesses
+        )
+
+        def _keep_best_of_var(select_var):
+            # keep best fitnesses
+            max_vals = jax.ops.segment_max(
+                select_var,
+                batch_of_indices.astype(jnp.int32),
+                num_segments=num_centroids,
+            )
+            cond_values = jnp.take_along_axis(max_vals, batch_of_indices, 0)
+            is_selected = select_var == cond_values
+            return is_selected
+        
+        batch_of_fitnesses = jnp.where(addition_condition, batch_of_fitnesses, -jnp.inf)
+        nb_candidates = jax.ops.segment_sum(addition_condition.astype(int), batch_of_indices.astype(int), num_centroids)
+        is_selected = jax.lax.cond(jnp.any(nb_candidates>1),
+                                   _keep_best_of_var,
+                                   lambda *_: jnp.ones(N*K, dtype=bool),
+                                   batch_of_fitnesses)
+        addition_condition = addition_condition&is_selected
+
+        batch_of_spe_scores = jnp.where(addition_condition, batch_of_spe_scores, 0.0)
+        nb_candidates = jax.ops.segment_sum(addition_condition.astype(int), batch_of_indices.astype(int), num_centroids)
+        is_selected = jax.lax.cond(jnp.any(nb_candidates>1),
+                                   _keep_best_of_var,
+                                   lambda *_: jnp.ones(N*K, dtype=bool),
+                                   batch_of_spe_scores)
+        addition_condition = addition_condition&is_selected
+
+         # assign fake positions to non selected
+        batch_of_indices = jnp.where(
+            addition_condition, batch_of_indices, num_centroids
+        )
+
+        # create new repertoire
+        new_repertoire_genotypes = jax.tree.map(
+            lambda repertoire_genotypes, new_genotypes: repertoire_genotypes.at[
+                batch_of_indices
+            ].set(new_genotypes),
+            self.genotypes,
+            batch_of_genotypes,
+        )
+
+        # compute new fitness and descriptors
+        new_fitnesses = self.fitnesses.at[batch_of_indices].set(
+            batch_of_fitnesses
+        )
+        new_descriptors = self.descriptors.at[batch_of_indices].set(
+            batch_of_descriptors
+        )
+
+        new_spe_scores = self.spe_scores.at[batch_of_indices].set(
+            batch_of_spe_scores
+        )
+
+        batch_of_extra_scores = {} if batch_of_extra_scores is None else batch_of_extra_scores
+        new_extra_scores = jax.tree.map(    
+            lambda a, b: a.at[batch_of_indices].set(b), 
+            self.extra_scores, batch_of_extra_scores
+        )
+
+        new_repertoire = StochasticSpecialisationRepertoire(
+            genotypes=new_repertoire_genotypes,
+            fitnesses=new_fitnesses,
+            descriptors=new_descriptors,
+            centroids=self.centroids,
+            spe_scores=new_spe_scores,
+            extra_scores=new_extra_scores
+        )
+
+        return new_repertoire, {}
+
+

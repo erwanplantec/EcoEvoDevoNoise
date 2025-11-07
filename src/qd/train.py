@@ -27,16 +27,18 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                   N: int,
                   K: int,
                   train_steps: int,
-                  metrics_fn: Callable,
                   centroids: jax.Array,
                   *,
+				  metrics_fn: Callable|None=None,
+				  evaluation_fn: Callable|None,
                   nb_devices: int|None=None,
                   nb_init_genotypes: int|None=None,
                   mutation_fn_is_batched: bool=False,
                   logger: Logger|None=None,
 				  ckpt_fn: Callable[[TrainState],None]|None=None,
                   return_trace: bool=False,
-                  verbose: bool=False):
+                  verbose: bool=False,
+				  repertoire_kwargs: dict={}):
 	"""
 	make training function
 	"""
@@ -60,20 +62,28 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
 		out_shardings=sharding
 	)
 	mutation_fn = jax.vmap(mutation_fn) if not mutation_fn_is_batched else mutation_fn
-	mutation_fn = jax.jit(mutation_fn, out_shardings=sharding)
+	mutation_fn = jax.jit(mutation_fn, out_shardings=sharding) #type:ignore
 	# ---
 	@jax.jit
 	def _train_step(state: TrainState, key: jax.Array)->tuple[TrainState,dict|None]:
 		
-		key_sample, key_mut, key_eval = jr.split(key, 3)
+		key_sample, key_mut, key_task, key_add, key_eval = jr.split(key, 5)
 		genotypes = state.repertoire.select(key_sample, N).genotypes
 		genotypes = mutation_fn(genotypes, jr.split(key_mut,N))
-		fitnesses, descriptors, extra_scores = batched_eval_fn(genotypes, jr.split(key_eval,N))
-		repertoire, repertoire_infos = state.repertoire.add(genotypes, fitnesses, descriptors, extra_scores)
+		fitnesses, descriptors, extra_scores = batched_eval_fn(genotypes, jr.split(key_task,N))
+		repertoire, repertoire_infos = state.repertoire.add(genotypes, fitnesses, descriptors, extra_scores, key=key_add)
 
 		state = state.replace(repertoire=repertoire, steps=state.steps+1)
 
-		metrics = metrics_fn(state, genotypes, fitnesses, descriptors, repertoire_infos)
+		if metrics_fn is not None:
+			metrics = metrics_fn(state, genotypes, fitnesses, descriptors, repertoire_infos)
+		else:
+			metrics = None
+
+		if evaluation_fn is not None:
+			eval_data = evaluation_fn(state, key_eval)
+		else:
+			eval_data = None
 
 		if logger is not None:
 			logger.log(metrics)
@@ -92,11 +102,17 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
 
 	def _train(key):
 
-		key_init, key_eval, key_train = jr.split(key, 3)
+		key_init, key_eval, key_train, key_rep = jr.split(key, 4)
 		init_genotypes = jax.vmap(lambda key: eqx.filter(policy_fctry(key), eqx.is_array))(jr.split(key_init, nb_init_genotypes))
 		fitnesses, descriptors, extra_scores = batched_eval_fn(init_genotypes, jr.split(key_eval, nb_init_genotypes))
 
-		init_repertoire = repertoire_cls.init(init_genotypes, fitnesses, descriptors, centroids, extra_scores)
+		init_repertoire = repertoire_cls.init(batch_of_genotypes=init_genotypes, 
+											  batch_of_fitnesses=fitnesses, 
+											  batch_of_descriptors=descriptors, 
+											  centroids=centroids, 
+											  batch_of_extra_scores=extra_scores,
+											  key=key_rep,
+											  **repertoire_kwargs)
 
 		init_state = TrainState(repertoire=init_repertoire, steps=0) #type:ignore
 		

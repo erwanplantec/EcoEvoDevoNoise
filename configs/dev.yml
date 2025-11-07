@@ -1,12 +1,13 @@
-N: 512
+N: 1024
 K: 8
-train_steps: 2048
+train_steps: 50000
 nb_centroids: 2048
+nb_init_genotypes: 4096
 
 policy:
   which: "rand"
   max_neurons: 64
-  regulatory_genes: 4
+  regulatory_genes: 8
   synaptic_proteins: 4
   synaptic_genes: 4
   signalling_genes: 4
@@ -15,11 +16,14 @@ policy:
   max_mitosis: 10
   nb_synaptic_rules: 4
   gene_noise_scale: 0.0
+  deterministic: false
+  position_noise_scale: 0.0
 
 task: 
-  which: "simple"
-  descriptor: "xy"
-  interface: "se"
+  which: "kpx"
+  map: "snake"
+  interface: "direct"
+  fitness: "flat"
 
 repertoire:
   which: "spe_me"

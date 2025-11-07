@@ -1,0 +1,23 @@
+N: 1024
+K: 8
+train_steps: 50_000
+nb_centroids: 2048
+nb_init_genotypes: 4096
+
+policy:
+  which: "hypernet"
+  sigma: 0.01
+
+task: 
+  which: "kpx"
+  map: "snake"
+  interface: "direct"
+  fitness: "energy"
+
+repertoire:
+  which: "spe_me"
+
+mutation: 
+  which: "continuous"
+  sigma_mut: 0.03
+  mut_rate: 1.0

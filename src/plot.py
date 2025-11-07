@@ -1,5 +1,6 @@
 from .qd.mapelites import MapElitesRepertoire
 
+import jax
 import matplotlib.pyplot as plt
 import matplotlib as mpl
 import matplotlib.cm as cm
@@ -126,7 +127,7 @@ def plot_2d_map_elites_repertoire(
     if num_descriptors != 2:
         raise NotImplementedError("Grid plot supports 2 descriptors only for now.")
 
-    my_cmap = cm.viridis
+    my_cmap = cm.viridis #type:ignore
 
     fitnesses = repertoire_fitnesses
     if vmin is None:
@@ -217,6 +218,12 @@ def plot_repertoire(repertoire: MapElitesRepertoire, ax=None, color_attr="fitnes
     if ax is None:
         fig, ax = plt.subplots()
 
-    color = getattr(repertoire, color_attr)
-    plot_2d_map_elites_repertoire(repertoire.centroids, color, 0.0, 1.0, repertoire.descriptors, ax=ax)
+    color: jax.Array = getattr(repertoire, color_attr)
+    if color.ndim>1:
+        color = color.max(-1)
+    plot_2d_map_elites_repertoire(repertoire.centroids, color, 0.0, 1.0, repertoire.centroids, ax=ax) #type:ignore
+
+
+def plot_mome_repertoire(repertoire, ax=None):
+    pass
     

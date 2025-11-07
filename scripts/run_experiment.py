@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import numpy as np
 
-from src.qd import REPERTOIRES, MUTATIONS, default_metrics, spe_me_metrics, make_train_fn, MapElitesRepertoire, compute_cvt_centroids
+from src.qd import REPERTOIRES, MUTATIONS, METRICS, make_train_fn, MapElitesRepertoire, compute_cvt_centroids
 from src.policy import POLICIES
 from src.tasks import Task, TASKS
 from src.log import WandbLogger
@@ -50,17 +50,22 @@ def make_task(cfg, policy)->Task:
     prms_to_policy = lambda prms: eqx.combine(prms, sttcs)
     task = task_cls(prms_to_policy, **get_kwargs(cfg["task"]))
     return task
-    
 
-def run(args):
-
-    cfg_filename = f"configs/{args.cfg_file}.yml"
+def load_cfg(filename):
+    cfg_filename = f"configs/{filename}.yml"
     with open(cfg_filename, "r") as f:
         cfg = yaml.safe_load(f)
-    print(cfg)
+    return cfg
+    
 
-    if args.log:
-        logger = WandbLogger(args.project)
+def run(cfg: dict, 
+        random_seed: int=0,
+        nb_seeds: int=1,
+        log: bool|int=False,
+        project: str="ednn"):
+
+    if log:
+        logger = WandbLogger(project)
         group = generate_id() 
     else: 
         logger = None
@@ -75,7 +80,7 @@ def run(args):
     # 3, make evaluation function
     task = make_task(cfg, policy)
 
-    metrics_fn = default_metrics if repertoire_cls==MapElitesRepertoire else spe_me_metrics
+    metrics_fn = METRICS[cfg["repertoire"]["which"]]
 
     train_fn = make_train_fn(repertoire_cls,
                              mutation_fn,
@@ -84,31 +89,34 @@ def run(args):
                              centroids=centroids,
                              N=cfg["N"],
                              K=cfg["K"],
+                             nb_init_genotypes=cfg.get("nb_init_genotypes", cfg["N"]),
                              metrics_fn=metrics_fn,
                              logger=logger, 
                              train_steps=cfg["train_steps"],
-                             return_trace=False)
+                             return_trace=False,
+                             repertoire_kwargs=get_kwargs(cfg["repertoire"]))
 
-    KEY = jr.key(args.seed)
-    keys = jr.split(KEY, args.reps)
-    for r in range(args.reps):
+    KEY = jr.key(random_seed)
+    keys = jr.split(KEY, nb_seeds)
+    for r in range(nb_seeds):
         key = keys[r]
         
-        if args.log:
+        if log:
             assert logger is not None
             cfg["key_data"] = jr.key_data(key)
             logger.init(cfg, group=group)
 
         final_state, _ = jax.block_until_ready(train_fn(key))
 
-        if args.log:
+        if log:
             fig, ax = plt.subplots()
             plot_repertoire(final_state.repertoire, ax=ax)
             wandb.log({"repertoire_fitness": wandb.Image(fig)})
 
-            fig, ax = plt.subplots()
-            plot_repertoire(final_state.repertoire, ax=ax, color_attr="spe_scores")
-            wandb.log({"repertoire_spe": wandb.Image(fig)})
+            if hasattr(final_state.repertoire, "spe_scores"):
+                fig, ax = plt.subplots()
+                plot_repertoire(final_state.repertoire, ax=ax, color_attr="spe_scores")
+                wandb.log({"repertoire_spe": wandb.Image(fig)})
 
             assert logger is not None
 
@@ -141,4 +149,5 @@ if __name__ == '__main__':
     parser.add_argument("-s", "--seed", default=0, type=int)
 
     args = parser.parse_args()	
-    run(args)
+    cfg = load_cfg(args.cfg_file)
+    run(cfg=cfg, random_seed=args.seed, nb_seeds=args.reps, log=bool(args.log), project=args.project)

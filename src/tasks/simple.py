@@ -107,9 +107,15 @@ class SimpleTask(Task):
         vl, vr = action
         reward = - jnp.linalg.norm(action)
         is_equal = jnp.abs(vr-vl)<1e-5
-        pos, heading = jax.lax.cond(is_equal, _if_equal, _if_not_equal, state.pos, state.heading, vr, vl)
-
-        return state.replace(pos=jnp.clip(pos, 0.0, 1.0), heading=heading), reward
+        new_pos, new_heading = jax.lax.cond(is_equal, _if_equal, _if_not_equal, state.pos, state.heading, vr, vl)
+        out_of_bounds = jnp.any(new_pos<0.0) | jnp.any(new_pos>1.0)
+        new_state = State(new_pos, new_heading)
+        state = jax.lax.cond(
+            out_of_bounds, 
+            lambda : state, 
+            lambda : new_state
+        )
+        return state, reward
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 from jaxtyping import PyTree
 
 from .spe_mapelites import SpecializationRepertoire
+from .spe_mome import SpeMOME
 from .train import TrainState, Genotype
 
 import jax
@@ -25,7 +26,61 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 
 	repertoire = state.repertoire; assert isinstance(repertoire, SpecializationRepertoire)
 	occupied = ~jnp.isinf(repertoire.fitnesses)
-	avg_spe = jnp.sum(jnp.where(occupied, repertoire.spe_scores, 0.0)) / occupied.sum()
+	avg_spe = jnp.sum(jnp.where(occupied, repertoire.spe_scores, 0.0)) / occupied.sum() 
 	metrics["avg_spe"] = avg_spe
 
 	return metrics
+
+def spe_mome_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,
+                    repertoire_infos: PyTree, fitness_offset: float=0.0):
+	
+	repertoire = state.repertoire; assert isinstance(repertoire, SpeMOME)
+
+	occupied = ~jnp.isinf(repertoire.fitnesses) #N, F
+	N, F = occupied.shape
+	occupied_reduced = jnp.any(occupied, axis=-1) #N
+	front_sizes = jnp.sum(occupied, axis=-1)
+	nb_occupied = occupied_reduced.sum()
+	coverage = nb_occupied / occupied_reduced.shape[0]
+	avg_best_spe = jnp.where(occupied_reduced,
+						  	 jnp.max(repertoire.spe_scores, axis=-1),
+							 0.0).sum()
+	avg_best_spe = avg_best_spe / nb_occupied
+	
+	avg_spe = jnp.where(occupied_reduced,
+						jnp.sum(jnp.where(occupied, repertoire.spe_scores, 0.0), axis=-1)/(front_sizes+1e-5),
+						0.0).sum()
+	avg_spe = avg_spe / nb_occupied
+	
+	fit_reduced = jnp.max(repertoire.fitnesses, axis=-1)
+	
+	qd_score = jnp.sum(jnp.where(occupied_reduced, fit_reduced, 0.0))
+	
+	avg_best_fitness = qd_score/nb_occupied
+	
+	avg_fitness = jnp.sum(jnp.where(occupied, repertoire.fitnesses, 0.0), axis=-1) / (front_sizes+1e-5)
+	avg_fitness = jnp.sum(avg_fitness) / nb_occupied	
+	avg_front_size = jnp.sum(front_sizes)/nb_occupied
+	
+	best_fitness_idx = jnp.argmax(repertoire.fitnesses, axis=-1)
+	
+	spe_of_bests = jnp.where(occupied_reduced, 
+						  	 jnp.take_along_axis(repertoire.spe_scores, best_fitness_idx[:,None], axis=-1).squeeze(-1),
+							 0.0)
+	avg_spe_of_bests= jnp.sum(spe_of_bests)/nb_occupied
+	best_spe_ids = jnp.argmax(repertoire.spe_scores, axis=-1)
+	fit_of_spes = jnp.where(occupied_reduced,
+						 	jnp.take_along_axis(repertoire.fitnesses, best_spe_ids[:,None], axis=-1).squeeze(-1),
+							0.0)
+	avg_fit_of_spes = jnp.sum(fit_of_spes)/nb_occupied
+
+	return {"coverage": coverage,
+		 	"nb_occupied": nb_occupied,
+			"avg_best_spe": avg_best_spe,
+			"avg_spe": avg_spe,
+			"avg_best_fitness": avg_best_fitness,
+			"avg_fitness": avg_fitness,
+			"qd_score": qd_score,
+			"avg_front_size": avg_front_size,
+			"avg_best_fitness_spe": avg_spe_of_bests,
+			"avg_fit_of_spes": avg_fit_of_spes,}

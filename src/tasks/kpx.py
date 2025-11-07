@@ -9,15 +9,9 @@ import jax.random as jr
 import equinox as eqx
 
 from kheperax.tasks.main import KheperaxTask, KheperaxConfig
+from kheperax.tasks.target import TargetKheperaxTask, TargetKheperaxConfig
 from flax.struct import PyTreeNode
 
-class KheperaxDirectInterface(Interface):
-    def init(self, network_state, key):
-        return None
-    def encode(self, obs, state, key):
-        return obs
-    def decode(self, network_state, state, key):
-        return network_state.action
 
 class KheperaxInterfaceState(PyTreeNode):
     #-------------------------------------------------------------------
@@ -28,9 +22,9 @@ class KheperaxInterfaceState(PyTreeNode):
 
 class KheperaxInterfaceSE(Interface):
     #-------------------------------------------------------------------
-    def __init__(self, nb_lasers: int=16, max_neuron_force: float=1.0, wheel_speed_gain: float=1.0, 
+    def __init__(self, laser_angles: jax.Array, max_neuron_force: float=1.0, wheel_speed_gain: float=1.0, 
                  max_speed: float=10.0, max_distance_to_motor: float=0.2):
-        self.nb_lasers = nb_lasers
+        self.laser_angles = laser_angles
         self.max_neuron_force = max_neuron_force
         self.wheel_speed_gain = wheel_speed_gain
         self.max_speed = max_speed 
@@ -39,7 +33,8 @@ class KheperaxInterfaceSE(Interface):
     def init(self, network_state: NetworkState, key: jax.Array)->KheperaxInterfaceState:
         # sensor part
         is_sensor = network_state.s[:,0] > 0.5
-        laser_angles = jnp.linspace(-jnp.pi, jnp.pi-(jnp.pi/self.nb_lasers), self.nb_lasers)
+        laser_angles = self.laser_angles
+        nb_lasers = len(laser_angles)
         neuron_pos = network_state.x
         # compute neuron angles based on their 2D position
         neuron_angles = jnp.arctan2(neuron_pos[:, 0], neuron_pos[:, 1])
@@ -49,7 +44,7 @@ class KheperaxInterfaceSE(Interface):
         # handle wraparound at -pi/pi boundary
         angle_diffs = jnp.minimum(angle_diffs, 2*jnp.pi - angle_diffs)
         sensor_index = jnp.argmin(angle_diffs, axis=1)
-        sensor_index = jnp.where(is_sensor, sensor_index, self.nb_lasers)
+        sensor_index = jnp.where(is_sensor, sensor_index, nb_lasers)
 
         # motor part
         xs = network_state.x
@@ -66,7 +61,7 @@ class KheperaxInterfaceSE(Interface):
         return KheperaxInterfaceState(on_left_motor=on_left_motor, on_right_motor=on_right_motor, sensor_index=sensor_index)
     #-------------------------------------------------------------------
     def encode(self, obs: Obs, state: KheperaxInterfaceState, key: jax.Array)->Input:
-        laser_values = obs[:self.nb_lasers]
+        laser_values = obs[:len(self.laser_angles)]
         inputs = laser_values[state.sensor_index]
         return inputs
     #-------------------------------------------------------------------
@@ -82,14 +77,25 @@ class KheperaxInterfaceSE(Interface):
     #-------------------------------------------------------------------
 
 
+class KheperaxDirectInterface(Interface):
+    def __init__(self, nb_lasers: int=16):
+        self.nb_inputs = nb_lasers+2
+    def init(self, network_state: NetworkState, key: jax.Array) -> State:
+        return jnp.zeros_like(network_state.v)
+    def encode(self, obs: Obs, state: State, key: jax.Array) -> Input:
+        return state.at[:self.nb_inputs].set(obs)
+    def decode(self, network_state: NetworkState, state: State, key: jax.Array) -> Action:
+        return network_state.v[-2:]
+
+
 type Policy = PyTree
 
 
 class KheperaxQDTask(Task):
     #-------------------------------------------------------------------
-    def __init__(self, prms_to_policy: Callable, interface: str="se", 
+    def __init__(self, prms_to_policy: Callable, interface: str="se", fitness: str="energy",
                  map: str="standard", descriptor: str="xy", max_steps: int=500,
-                 nb_lasers: int=16, max_neuron_force: float=1.0) -> None:
+                 nb_lasers: int=16, lasers_topo: str="around", max_neuron_force: float=1.0) -> None:
 
         assert descriptor in ["xy",]
         assert interface in ["se", "direct"]
@@ -97,22 +103,46 @@ class KheperaxQDTask(Task):
         super().__init__(prms_to_policy)
         self.descriptor = descriptor
         self.max_steps = max_steps
-        kpx_cfg = KheperaxConfig.get_default_for_map(map)
-        laser_angles = jnp.linspace(-jnp.pi, jnp.pi, nb_lasers)
+        self.fitness = fitness
+
+        if fitness=="target":
+            cfg_cls = TargetKheperaxConfig
+            env_cls = TargetKheperaxTask
+        else:
+            cfg_cls = KheperaxConfig
+            env_cls = KheperaxTask
+
+        kpx_cfg = cfg_cls.get_default_for_map(map)
+        if lasers_topo=="around":
+            laser_angles = jnp.linspace(-jnp.pi, jnp.pi, nb_lasers)
+        elif lasers_topo=="front":
+            laser_angles = jnp.linspace(-jnp.pi/2, jnp.pi/2, nb_lasers)
+        else:
+            raise ValueError(f"no such topo for lasers: {lasers_topo}")
         robot = kpx_cfg.robot.replace(laser_angles=laser_angles)
         kpx_cfg.robot = robot
-        self.env = KheperaxTask(kpx_cfg)
+        self.env = env_cls(kpx_cfg) #type:ignore
         if interface=="se":
-            self.interface = KheperaxInterfaceSE(nb_lasers=nb_lasers,
+            self.interface = KheperaxInterfaceSE(laser_angles=laser_angles,
                                                  max_neuron_force=max_neuron_force)
         elif interface=="direct":
-            self.interface = KheperaxDirectInterface()
+            self.interface = KheperaxDirectInterface(nb_lasers=nb_lasers)
 
     #-------------------------------------------------------------------
     def eval(self, policy_prms: PyTree, key: jax.Array):
         
-        final_state, infos, trace = self.rollout(policy_prms, key)
-        fitness = infos["cum_rewards"]
+        key_rollout, key_aux = jr.split(key)
+        final_state, infos, trace = self.rollout(policy_prms, key_rollout)
+        if self.fitness=="energy":
+            fitness = infos["cum_rewards"]
+        elif self.fitness=="target":
+            fitness = final_state.reward
+        elif self.fitness=="random":
+            fitness = jr.uniform(key_aux)
+        elif self.fitness=="flat":
+            fitness = jnp.zeros(())
+        else:
+            raise ValueError
 
         if self.descriptor=="xy":
             descriptor = jnp.asarray([final_state.robot.posture.x, final_state.robot.posture.y])
@@ -156,34 +186,6 @@ class KheperaxQDTask(Task):
 
         return env_state, infos, trace
 
-
-if __name__ == '__main__':
-    import matplotlib.pyplot as plt
-
-    interface = KheperaxInterfaceSE()
-
-    class Network(PyTreeNode):
-        x: jax.Array
-        s: jax.Array
-        m: jax.Array
-        mask: jax.Array
-
-    x = jnp.reshape(jnp.mgrid[-10:10,-10:10]/10., (2,-1)).T
-    N = x.shape[0]
-    s = jnp.ones((N,1))
-    m = jnp.zeros(N)
-    mask = jnp.ones(N, dtype=bool)
-    net = Network(x,s,m, mask)
-
-    st = interface.init(net, jr.key(0))
-
-    obs = jnp.zeros(16).at[7].set(1.0)
-
-    i = interface.encode(obs, st, jr.key(1))
-
-    plt.scatter(*x.T, c=i)
-    plt.colorbar()
-    plt.show()
 
 
 

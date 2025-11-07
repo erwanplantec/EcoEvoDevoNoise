@@ -67,11 +67,13 @@ class RAND(DevelopmentalModel):
     sensory_activation_fn: Callable
     gene_noise_scale: float
     position_noise_scale: float
+    deterministic: bool
     # ---
     def __init__(self, nb_neurons=1, max_neurons=128, regulatory_genes=8, migratory_genes=4, signalling_genes=2, sensory_genes=1, motor_genes=1,
                  synaptic_genes=4, synaptic_proteins=4, signalling_proteins=4, max_mitosis=10, mitotic_factor_threshold=20.0, apoptosis_factor_threshold=20.0, 
                  nb_synaptic_rules=1, grn_model="continuous", autonomous_decay=True, dev_iters=400, gene_noise_scale=0.0, position_noise_scale=0.0,
-                 neuron_params_genes=1, expression_bounds=(0.0, 1.0), motor_activation_fn=lambda x:x, sensory_activation_fn=lambda x:x, *, key: jax.Array):
+                 neuron_params_genes=1, expression_bounds=(0.0, 1.0), motor_activation_fn=lambda x:x, sensory_activation_fn=lambda x:x,
+                 deterministic: bool=False, *, key: jax.Array):
         """Initialize the RAND (Regulation based Neural Development) model.
         
         Args:
@@ -141,6 +143,7 @@ class RAND(DevelopmentalModel):
         self.sensory_activation_fn = sensory_activation_fn
         self.gene_noise_scale = gene_noise_scale
         self.position_noise_scale = position_noise_scale
+        self.deterministic = deterministic
     # ---
     def init(self, key: jax.Array)->RANDState:
         """Initialize the state of the RAND model.
@@ -200,7 +203,8 @@ class RAND(DevelopmentalModel):
 
         def _mitosis(state, mitotic, key):
             k1, k2 = jr.split(key)
-            _, mitotic_ids = jax.lax.top_k(mitotic+jr.normal(k1, (self.max_neurons,))*0.01, self.max_mitosis)
+            eps = jr.normal(k1, (self.max_neurons,))*0.01 if not self.deterministic else 0.0
+            _, mitotic_ids = jax.lax.top_k(mitotic+eps, self.max_mitosis)
             is_mitotic = mitotic[mitotic_ids]
             is_free, buffer_ids = jax.lax.top_k(~state.mask, self.max_mitosis)
             mitosis_mask = is_mitotic & is_free
@@ -210,7 +214,8 @@ class RAND(DevelopmentalModel):
 
             mask = state.mask.at[buffer_ids].set(mitosis_mask)
             S = state.S.at[buffer_ids].set(state.S[mitotic_ids])
-            X = state.X.at[buffer_ids].set(state.X[mitotic_ids] + jr.normal(k2, (self.max_mitosis,2))*0.01)
+            eps = jr.normal(k2, (self.max_mitosis,2))*0.01 if not self.deterministic else jnp.asarray([0.01, 0.0])
+            X = state.X.at[buffer_ids].set(state.X[mitotic_ids] + eps)
             mitotic_factors = state.mitotic_factors.at[mitotic_ids].set(0)
             mitotic_factors = mitotic_factors.at[buffer_ids].set(0)
         
@@ -237,7 +242,8 @@ class RAND(DevelopmentalModel):
         inp_in = state.S@self.W_in
 
         if self.grn_model == "continuous":
-            dS = jnn.tanh(inp_in + inp_ex + self.bias) + (jr.normal(key_gene, state.S.shape)*self.gene_noise_scale)
+            eps = jr.normal(key_gene, state.S.shape)*self.gene_noise_scale if not self.deterministic else jnp.zeros_like(state.S)
+            dS = jnn.tanh(inp_in + inp_ex + self.bias) + eps
             if self.autonomous_decay:
                 dS = dS - state.S
             dS = dS / self.tau[None]
@@ -257,7 +263,8 @@ class RAND(DevelopmentalModel):
         
         vel = S_mvt
         dX = -jax.vmap(energy_fn)(state.X, lambda_)
-        dX = jnp.clip(dX, -1., 1.) + (jr.normal(key_position, dX.shape)*self.position_noise_scale)
+        eps = jr.normal(key_position, dX.shape)*self.position_noise_scale if not self.deterministic else 0.0
+        dX = jnp.clip(dX, -1., 1.) + eps
         
         X = jnp.clip(state.X + 0.05*dX*vel, -1., 1.)
         X = jnp.where(state.mask[:,None], X, 0.)

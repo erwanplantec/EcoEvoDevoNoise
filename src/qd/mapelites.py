@@ -26,23 +26,25 @@ class MapElitesRepertoire(Repertoire):
             batch_of_genotypes,
             batch_of_fitnesses,
             batch_of_descriptors,
-            batch_of_extra_scores):
+            batch_of_extra_scores,
+            key=None):
 
         if batch_of_extra_scores is None:
             batch_of_extra_scores = {}
 
+        if batch_of_fitnesses.ndim==2:
+            batch_of_fitnesses = batch_of_fitnesses.mean(-1)
+            batch_of_descriptors = batch_of_descriptors.mean(1)
+        
+
         batch_of_indices = get_cells_indices(batch_of_descriptors, self.centroids)
-        batch_of_indices = jnp.expand_dims(batch_of_indices, axis=-1)
 
         num_centroids = self.centroids.shape[0]
-        batch_of_fitnesses = jnp.reshape(
-            batch_of_fitnesses, (batch_of_descriptors.shape[0], 1)
-        )
 
         # get fitness segment max
         best_fitnesses = jax.ops.segment_max(
             batch_of_fitnesses,
-            batch_of_indices.astype(jnp.int32).squeeze(axis=-1),
+            batch_of_indices.astype(jnp.int32),
             num_segments=num_centroids,
         )
 
@@ -65,24 +67,24 @@ class MapElitesRepertoire(Repertoire):
         # create new repertoire
         new_repertoire_genotypes = jax.tree.map(
             lambda repertoire_genotypes, new_genotypes: repertoire_genotypes.at[
-                batch_of_indices.squeeze(axis=-1)
+                batch_of_indices
             ].set(new_genotypes),
             self.genotypes,
             batch_of_genotypes,
         )
 
         # compute new fitness and descriptors
-        new_fitnesses = self.fitnesses.at[batch_of_indices.squeeze(axis=-1)].set(
+        new_fitnesses = self.fitnesses.at[batch_of_indices].set(
             batch_of_fitnesses
         )
-        new_descriptors = self.descriptors.at[batch_of_indices.squeeze(axis=-1)].set(
+        new_descriptors = self.descriptors.at[batch_of_indices].set(
             batch_of_descriptors
         )
 
         # update extra scores
         new_extra_scores = jax.tree.map(
             lambda repertoire_scores, new_scores: repertoire_scores.at[
-                batch_of_indices.squeeze(axis=-1)
+                batch_of_indices
             ].set(new_scores),
             self.extra_scores,
             batch_of_extra_scores,
@@ -108,7 +110,8 @@ class MapElitesRepertoire(Repertoire):
              batch_of_fitnesses,
              batch_of_descriptors,
              centroids,
-             batch_of_extra_scores=None):
+             batch_of_extra_scores=None,
+             key=None):
 
         extra_scores = {} if batch_of_extra_scores is None else batch_of_extra_scores
 
@@ -119,7 +122,8 @@ class MapElitesRepertoire(Repertoire):
         repertoire, _ = repertoire.add(batch_of_genotypes,
                                     batch_of_fitnesses,
                                     batch_of_descriptors,
-                                    extra_scores)
+                                    extra_scores,
+                                    key=key)
         return repertoire
 
     @classmethod

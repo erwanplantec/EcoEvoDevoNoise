@@ -1,15 +1,25 @@
 from .mutation import MutationFunction, ContinuousMutation
 from .mapelites import MapElitesRepertoire
-from .spe_mapelites import SpecializationRepertoire
+from .spe_mapelites import SpecialisationRepertoire, StochasticSpecialisationRepertoire
+from .spe_mome import SpeMOME
 from .train import make_train_fn
-from .metrics import default_metrics, spe_me_metrics
-from qdax.core.containers.mapelites_repertoire import compute_cvt_centroids
+from .metrics import default_metrics, spe_me_metrics, spe_mome_metrics
+from qdax.core.containers.mapelites_repertoire import compute_cvt_centroids, compute_euclidean_centroids
 
 REPERTOIRES = {
-	"spe_me": SpecializationRepertoire,
-	"me": MapElitesRepertoire
+	"spe_me": SpecialisationRepertoire,
+    "spe_mome": SpeMOME,
+	"me": MapElitesRepertoire,
+    "stochastic_spe": StochasticSpecialisationRepertoire
 }
 
 MUTATIONS = {
 	"continuous": ContinuousMutation
+}
+
+METRICS = {
+    "me": default_metrics,
+    "spe_me": spe_me_metrics,
+    "spe_mome": spe_mome_metrics,
+    "stochastic_spe": spe_me_metrics
 }
