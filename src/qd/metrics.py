@@ -1,6 +1,6 @@
 from jaxtyping import PyTree
 
-from .spe_mapelites import SpecializationRepertoire
+from .spe_mapelites import SpecialisationRepertoire
 from .spe_mome import SpeMOME
 from .train import TrainState, Genotype
 
@@ -24,7 +24,7 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 	""""""
 	metrics = default_metrics(state, genotypes, fitnesses, repertoire_infos, fitness_offset)
 
-	repertoire = state.repertoire; assert isinstance(repertoire, SpecializationRepertoire)
+	repertoire = state.repertoire; assert isinstance(repertoire, SpecialisationRepertoire)
 	occupied = ~jnp.isinf(repertoire.fitnesses)
 	avg_spe = jnp.sum(jnp.where(occupied, repertoire.spe_scores, 0.0)) / occupied.sum() 
 	metrics["avg_spe"] = avg_spe
