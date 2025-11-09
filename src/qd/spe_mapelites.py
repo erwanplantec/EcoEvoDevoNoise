@@ -1,6 +1,7 @@
 import jax
 import jax.numpy as jnp
 import jax.random as jr
+import equinox as eqx
 
 from typing import Optional
 from jaxtyping import PyTree, Float
@@ -41,13 +42,11 @@ class SpecialisationRepertoire(MapElitesRepertoire):
         batch_of_indices = get_cells_indices(batch_of_descriptors, self.centroids)
 
         # get addition condition
-        repertoire_fitnesses = self.fitnesses
         current_fitnesses = jnp.take_along_axis(
-            repertoire_fitnesses, batch_of_indices, 0
+            self.fitnesses, batch_of_indices, 0
         )
-        repertoire_spe_scores = self.spe_scores
         current_spe_scores = jnp.take_along_axis(
-            repertoire_spe_scores, batch_of_indices, 0
+            self.spe_scores, batch_of_indices, 0
         )
 
         addition_condition = (batch_of_fitnesses >= current_fitnesses) & (batch_of_spe_scores >= current_spe_scores)
@@ -117,6 +116,16 @@ class SpecialisationRepertoire(MapElitesRepertoire):
         )
 
         batch_of_extra_scores = {} if batch_of_extra_scores is None else batch_of_extra_scores
+        batch_of_extra_scores = eqx.tree_at(
+            lambda tree: [tree["task"], tree["parents"]],
+            batch_of_extra_scores,
+            [
+                jax.tree.map(lambda x: jnp.reshape(x, (N*K, *x.shape[2:])), 
+                             batch_of_extra_scores["task"]),
+                jax.tree.map(lambda x: x[:,None].repeat(K, axis=1).reshape(N*K, *x.shape[1:]), 
+                             batch_of_extra_scores["parents"])
+            ]
+        )
         new_extra_scores = jax.tree.map(    
             lambda a, b: a.at[batch_of_indices].set(b), 
             self.extra_scores, batch_of_extra_scores
@@ -131,9 +140,15 @@ class SpecialisationRepertoire(MapElitesRepertoire):
             extra_scores=new_extra_scores
         )
 
+        nb_added_per_genotype = jnp.reshape(addition_condition, (N,K)).sum(-1)
+        added_to_new_niches = addition_condition & jnp.isinf(self.fitnesses[batch_of_indices])
+        nb_discovered_niches = jnp.reshape(added_to_new_niches, (N,K)).sum(-1)
         infos = {
-            "nb_added": jnp.reshape(addition_condition, (N,K)).sum(-1), #number of times each gemotype has been added
-            "added_full": jnp.reshape(addition_condition, (N,K))
+            "nb_added": nb_added_per_genotype, #number of times each gemotype has been added
+            "added": nb_added_per_genotype>0, #if genotypoe has been added at least once
+            "added_full": jnp.reshape(addition_condition, (N,K)), # all K additions for N genotypes
+            "has_discovered_new_niches": nb_discovered_niches>0, # if has been added to unoccupied niche
+            "nb_dicovered_niches": nb_discovered_niches # number of new niches discovered
         }
 
         return new_repertoire, infos
@@ -251,6 +266,16 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
         )
 
         batch_of_extra_scores = {} if batch_of_extra_scores is None else batch_of_extra_scores
+        batch_of_extra_scores = eqx.tree_at(
+            lambda tree: [tree["task"], tree["parents"]],
+            batch_of_extra_scores,
+            [
+                jax.tree.map(lambda x: jnp.reshape(x, (N*K, *x.shape[2:])), 
+                             batch_of_extra_scores["task"]),
+                jax.tree.map(lambda x: x[:,None].repeat(K, axis=1).reshape(N*K, *x.shape[1:]), 
+                             batch_of_extra_scores["parents"])
+            ]
+        )
         new_extra_scores = jax.tree.map(    
             lambda a, b: a.at[batch_of_indices].set(b), 
             self.extra_scores, batch_of_extra_scores
@@ -265,6 +290,17 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
             extra_scores=new_extra_scores
         )
 
-        return new_repertoire, {}
+        nb_added_per_genotype = jnp.reshape(addition_condition, (N,K)).sum(-1)
+        added_to_new_niches = addition_condition & jnp.isinf(self.fitnesses[batch_of_indices])
+        nb_discovered_niches = jnp.reshape(added_to_new_niches, (N,K)).sum(-1)
+        infos = {
+            "nb_added": nb_added_per_genotype, #number of times each gemotype has been added
+            "added": nb_added_per_genotype>0, #if genotypoe has been added at least once
+            "added_full": jnp.reshape(addition_condition, (N,K)), # all K additions for N genotypes
+            "has_discovered_new_niches": nb_discovered_niches>0, # if has been added to unoccupied niche
+            "nb_dicovered_niches": nb_discovered_niches # number of new niches discovered
+        }
+
+        return new_repertoire, infos
 
 

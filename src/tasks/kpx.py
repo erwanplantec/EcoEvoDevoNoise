@@ -10,6 +10,7 @@ import equinox as eqx
 
 from kheperax.tasks.main import KheperaxTask, KheperaxConfig
 from kheperax.tasks.target import TargetKheperaxTask, TargetKheperaxConfig
+from kheperax.tasks.quad import make_quad_config
 from flax.struct import PyTreeNode
 
 
@@ -95,7 +96,8 @@ class KheperaxQDTask(Task):
     #-------------------------------------------------------------------
     def __init__(self, prms_to_policy: Callable, interface: str="se", fitness: str="energy",
                  map: str="standard", descriptor: str="xy", max_steps: int=500,
-                 nb_lasers: int=16, lasers_topo: str="around", max_neuron_force: float=1.0) -> None:
+                 nb_lasers: int=16, lasers_topo: str="around", max_neuron_force: float=1.0,
+                 make_quad: bool=False) -> None:
 
         assert descriptor in ["xy",]
         assert interface in ["se", "direct"]
@@ -121,6 +123,8 @@ class KheperaxQDTask(Task):
             raise ValueError(f"no such topo for lasers: {lasers_topo}")
         robot = kpx_cfg.robot.replace(laser_angles=laser_angles)
         kpx_cfg.robot = robot
+        if make_quad:
+            kpx_cfg = make_quad_config(kpx_cfg)
         self.env = env_cls(kpx_cfg) #type:ignore
         if interface=="se":
             self.interface = KheperaxInterfaceSE(laser_angles=laser_angles,
