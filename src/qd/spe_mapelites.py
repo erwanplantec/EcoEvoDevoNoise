@@ -296,7 +296,8 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
         infos = {
             "added": jnp.any(added, axis=-1),
             "nb_added": jnp.sum(added, axis=-1),
-            "added_full": added
+            "added_full": added,
+            "spe_scores": batch_of_spe_scores_NK
         }
         return new_repertoire, infos
 

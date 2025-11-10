@@ -36,7 +36,7 @@ def do_hierarchical_selection(selection_mask, selection_vars, indices, num_centr
 
     def _cond_fn(carry):
         selection_mask, var_id = carry
-        return (var_id<selection_vars.shape[0])|(_count_candidates_per_niche(selection_mask, indices).max()>1)
+        return (var_id<selection_vars.shape[0])&(_count_candidates_per_niche(selection_mask, indices).max()>1)
 
 
     selection_mask, *_ = jax.lax.while_loop(
