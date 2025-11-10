@@ -87,7 +87,8 @@ class SpecialisationRepertoire(MapElitesRepertoire):
         infos = {
             "added": jnp.any(added, axis=-1),
             "nb_added": jnp.sum(added, axis=-1),
-            "added_full": added
+            "added_full": added,
+            "spe_scores": batch_of_spe_scores_NK
         }
         return new_repertoire, infos
     
@@ -157,7 +158,7 @@ class SpecialisationRepertoire(MapElitesRepertoire):
             lambda a, b: a.at[batch_of_indices].set(b), self.parents_infos, batch_of_parents_infos
         )
 
-        new_repertoire = SpecialisationRepertoire(
+        new_repertoire = self.replace(
             genotypes=new_repertoire_genotypes,
             fitnesses=new_fitnesses,
             descriptors=new_descriptors,

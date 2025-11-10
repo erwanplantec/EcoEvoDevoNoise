@@ -35,7 +35,6 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 						   	  descriptors=descriptors, 
 						   	  repertoire_infos=repertoire_infos, 
 						   	  fitness_offset=fitness_offset)
-
 	repertoire = state.repertoire; assert isinstance(repertoire, SpecialisationRepertoire)
 	occupied = ~jnp.isinf(repertoire.fitnesses)
 	nb_occupied = occupied.sum()

@@ -1,12 +1,12 @@
 N: 1024
 K: 8
 train_steps: 50_000
-nb_centroids: 4096
+nb_centroids: 256
 nb_init_genotypes: 4096
 
 policy:
   which: "hypernet"
-  sigma: 0.01
+  sigma: 0.05
 
 task: 
   which: "kpx"
