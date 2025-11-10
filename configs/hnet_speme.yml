@@ -6,7 +6,7 @@ nb_init_genotypes: 4096
 
 policy:
   which: "hypernet"
-  sigma: 0.01
+  sigma: 0.1
 
 task: 
   which: "kpx"

@@ -16,14 +16,14 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 	qd_score = jnp.sum(jnp.where(occupied, repertoire.fitnesses+fitness_offset, 0.0))
 	best_fitness = jnp.max(repertoire.fitnesses)
 	avg_fitness = qd_score / occupied.sum()
-	nb_unique_genotypes_added = repertoire_infos["added"].sum()
+	nb_genotypes_added = repertoire_infos["added"].sum()
 
 	return {
 		"coverage": coverage, 
 		"qd_score": qd_score,
 		"avg_fitness": avg_fitness, 
 		"best_fitness": best_fitness, 
-		"nb_genotypes_added": nb_unique_genotypes_added
+		"nb_genotypes_added": nb_genotypes_added
 	}
 
 def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,
@@ -41,7 +41,8 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 	nb_occupied = occupied.sum()
 	metrics["avg_repertoire_spe"] = jnp.sum(occupied * repertoire.spe_scores) / nb_occupied
 	metrics["avg_genotype_spe"] = jnp.sum(repertoire.genotype_infos.avg_spe * occupied) / nb_occupied
-	metrics["total_additions"] = repertoire_infos["nb_added"].sum()
+	metrics["max_nb_additions_pg"] = jnp.max(repertoire_infos["nb_added"])
+	metrics["avg_nb_additions_pg"] = jnp.sum(repertoire_infos["nb_added"]) / metrics["nb_genotypes_added"]
 	# add metrics about spe of radiating genotypes
 	newly_added = repertoire.niche_infos.last_addition_step==(repertoire.step-1)
 	nb_added = newly_added.sum()

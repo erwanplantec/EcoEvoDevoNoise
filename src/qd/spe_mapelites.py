@@ -9,6 +9,7 @@ from qdax.core.containers.mapelites_repertoire import compute_cvt_centroids, Map
 from flax.struct import PyTreeNode
 
 from .mapelites import MapElitesRepertoire, NicheInfos, ParentData
+from .utils import do_hierarchical_selection
 
 def compute_specialisation(descriptors, decay_rate: float=0.1):
     K, B = descriptors.shape
@@ -35,7 +36,7 @@ class SpecialisationRepertoire(MapElitesRepertoire):
             batch_of_descriptors: Float[jax.Array, "N K B"],
             batch_of_task_extra_scores: PyTree|None,
             batch_of_parents_infos: ParentData,
-            key=None):
+            key: jax.Array):
         
         N, K, B = batch_of_descriptors.shape
         num_centroids = self.centroids.shape[0]
@@ -67,43 +68,11 @@ class SpecialisationRepertoire(MapElitesRepertoire):
 
         addition_condition = (batch_of_fitnesses >= current_fitnesses) & (batch_of_spe_scores >= current_spe_scores)
 
-        # assign fake position when relevant : num_centroids is out of bound
-        batch_of_fitnesses = jnp.where(addition_condition, batch_of_fitnesses, -jnp.inf)
-
-        def _keep_best_of_var(select_var):
-            # keep best fitnesses
-            max_vals = jax.ops.segment_max(
-                select_var,
-                batch_of_indices.astype(jnp.int32),
-                num_segments=num_centroids,
-            )
-            cond_values = jnp.take_along_axis(max_vals, batch_of_indices, 0)
-            is_selected = select_var == cond_values
-            return is_selected
-        
-        nb_candidates = jax.ops.segment_sum(addition_condition.astype(int), batch_of_indices.astype(int), num_centroids)
-
-        is_selected = jax.lax.cond(jnp.any(nb_candidates>1),
-                                   _keep_best_of_var,
-                                   lambda *_: jnp.ones(N*K, dtype=bool),
-                                   batch_of_fitnesses)
-        # update addition mask and scores
-        addition_condition = addition_condition & is_selected
-        batch_of_fitnesses = jnp.where(
-            addition_condition, batch_of_fitnesses, -jnp.inf
-        )
-        batch_of_spe_scores = jnp.where(
-            addition_condition, batch_of_spe_scores, 0.0
-        )
-
-        nb_candidates = jax.ops.segment_sum(addition_condition.astype(int), batch_of_indices.astype(int), num_centroids)
-
-        is_selected = jax.lax.cond(jnp.any(nb_candidates>1),
-                                   _keep_best_of_var,
-                                   lambda *_: jnp.ones(N*K, dtype=bool),
-                                   batch_of_spe_scores)
-        # update addition mask and scores
-        addition_condition = addition_condition & is_selected
+        selection_vars=jnp.stack([batch_of_fitnesses, batch_of_spe_scores, jr.uniform(key, (N*K,))], axis=0)
+        addition_condition = do_hierarchical_selection(selection_mask=addition_condition,
+                                                       selection_vars=selection_vars,
+                                                       indices=batch_of_indices,
+                                                       num_centroids=num_centroids)
 
         new_repertoire = self._update(addition_condition=addition_condition, 
                                       batch_of_indices=batch_of_indices,
@@ -299,7 +268,7 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
         )
         batch_of_indices = get_cells_indices(batch_of_descriptors, self.centroids)
 
-        k1, k2 = jr.split(key)
+        k1, k2, k3 = jr.split(key, 3)
         current_spe_scores = self.spe_scores
         current_fitnesses = jnp.where(jr.bernoulli(k1, p=current_spe_scores), self.fitnesses, -jnp.inf)
         current_fitnesses = current_fitnesses[batch_of_indices]
@@ -308,32 +277,11 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
             jnp.where(jr.bernoulli(k2, p=batch_of_spe_scores), batch_of_fitnesses, -jnp.inf) > current_fitnesses
         )
 
-        def _keep_best_of_var(select_var):
-            # keep best fitnesses
-            max_vals = jax.ops.segment_max(
-                select_var,
-                batch_of_indices.astype(jnp.int32),
-                num_segments=num_centroids,
-            )
-            cond_values = jnp.take_along_axis(max_vals, batch_of_indices, 0)
-            is_selected = select_var == cond_values
-            return is_selected
-        
-        batch_of_fitnesses = jnp.where(addition_condition, batch_of_fitnesses, -jnp.inf)
-        nb_candidates = jax.ops.segment_sum(addition_condition.astype(int), batch_of_indices.astype(int), num_centroids)
-        is_selected = jax.lax.cond(jnp.any(nb_candidates>1),
-                                   _keep_best_of_var,
-                                   lambda *_: jnp.ones(N*K, dtype=bool),
-                                   batch_of_fitnesses)
-        addition_condition = addition_condition&is_selected
-
-        batch_of_spe_scores = jnp.where(addition_condition, batch_of_spe_scores, 0.0)
-        nb_candidates = jax.ops.segment_sum(addition_condition.astype(int), batch_of_indices.astype(int), num_centroids)
-        is_selected = jax.lax.cond(jnp.any(nb_candidates>1),
-                                   _keep_best_of_var,
-                                   lambda *_: jnp.ones(N*K, dtype=bool),
-                                   batch_of_spe_scores)
-        addition_condition = addition_condition&is_selected
+        selection_vars=jnp.stack([batch_of_fitnesses, batch_of_spe_scores, jr.uniform(k3, (N*K,))], axis=0)
+        addition_condition = do_hierarchical_selection(selection_mask=addition_condition,
+                                                       selection_vars=selection_vars,
+                                                       indices=batch_of_indices,
+                                                       num_centroids=num_centroids)
 
         new_repertoire = self._update(addition_condition=addition_condition, 
                                       batch_of_indices=batch_of_indices,
