@@ -39,14 +39,14 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 	repertoire = state.repertoire; assert isinstance(repertoire, SpecialisationRepertoire)
 	occupied = ~jnp.isinf(repertoire.fitnesses)
 	nb_occupied = occupied.sum()
-	metrics["avg_repertoire_spe"] =jnp.sum(occupied * repertoire.spe_scores) / nb_occupied
+	metrics["avg_repertoire_spe"] = jnp.sum(occupied * repertoire.spe_scores) / nb_occupied
 	metrics["avg_genotype_spe"] = jnp.sum(repertoire.genotype_infos.avg_spe * occupied) / nb_occupied
 	metrics["total_additions"] = repertoire_infos["nb_added"].sum()
 	# add metrics about spe of radiating genotypes
 	newly_added = repertoire.niche_infos.last_addition_step==(repertoire.step-1)
 	nb_added = newly_added.sum()
 	parents_spe = repertoire.parents_infos.infos.avg_spe
-	metrics["avg_parents_spe"] = (parents_spe*newly_added) / (nb_added+1e-6) 
+	metrics["avg_parents_spe"] = jnp.sum(parents_spe*newly_added) / (nb_added+1e-6) 
 
 	return metrics
 

@@ -175,9 +175,14 @@ class SpecialisationRepertoire(MapElitesRepertoire):
             last_addition_from=jnp.where(is_updated, updated_from, self.niche_infos.last_addition_from)
         )
 
-        new_genotype_infos = GenotypeInfos(min_spe=self.genotype_infos.min_spe.at[batch_of_indices].set(batch_of_spe_scores_NK.min(-1)),
-                                           avg_spe=self.genotype_infos.avg_spe.at[batch_of_indices].set(batch_of_spe_scores_NK.mean(-1)),
-                                           max_spe=self.genotype_infos.max_spe.at[batch_of_indices].set(batch_of_spe_scores_NK.max(-1)))
+        N, K = batch_of_spe_scores_NK.shape
+        min_spe_scores = batch_of_spe_scores_NK.min(-1, keepdims=True).repeat(K, axis=-1).reshape(N*K)
+        avg_spe_scores = batch_of_spe_scores_NK.mean(-1, keepdims=True).repeat(K, axis=-1).reshape(N*K)
+        max_spe_scores = batch_of_spe_scores_NK.max(-1, keepdims=True).repeat(K, axis=-1).reshape(N*K)
+
+        new_genotype_infos = GenotypeInfos(min_spe=self.genotype_infos.min_spe.at[batch_of_indices].set(min_spe_scores),
+                                           avg_spe=self.genotype_infos.avg_spe.at[batch_of_indices].set(avg_spe_scores),
+                                           max_spe=self.genotype_infos.max_spe.at[batch_of_indices].set(max_spe_scores))
 
         new_parents_infos = jax.tree.map(
             lambda a, b: a.at[batch_of_indices].set(b), self.parents_infos, batch_of_parents_infos
@@ -285,6 +290,12 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
         batch_of_genotypes = jax.tree.map(
             lambda x: x[:,None].repeat(K, axis=1).reshape(N*K, *x.shape[1:]),
             batch_of_genotypes
+        )
+        batch_of_task_extra_scores = {} if batch_of_task_extra_scores is None else batch_of_task_extra_scores
+        batch_of_task_extra_scores = jax.tree.map(lambda x: x.reshape(N*K, *x.shape[2:]), batch_of_task_extra_scores)
+        batch_of_parents_infos = jax.tree.map(
+            lambda x: x[:,None].repeat(K, axis=1).reshape(N*K, *x.shape[1:]),
+            batch_of_parents_infos
         )
         batch_of_indices = get_cells_indices(batch_of_descriptors, self.centroids)
 

@@ -1,8 +1,8 @@
 N: 8
-K: 1
+K: 2
 train_steps: 8
 nb_centroids: 512
-nb_init_genotypes: 4096
+nb_init_genotypes: 16
 
 policy:
   which: "hypernet"
