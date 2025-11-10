@@ -44,12 +44,12 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 	metrics["avg_nb_additions_pg"] = jnp.sum(repertoire_infos["nb_added"]) / metrics["nb_genotypes_added"]
 	# add metrics about spe of radiating genotypes
 	newly_added = repertoire.niche_infos.last_addition_step==(repertoire.step-1)
-	nb_added = newly_added.sum()
 	parents_spe = repertoire.parents_infos.infos.avg_spe
-	metrics["avg_added_spe"] = jnp.sum(repertoire_infos["spe_scores"].reshape(-1)) / (nb_added+1e-6)
-	N, K = repertoire_infos["spe_scores"].shape
-	metrics["avg_added_avg_spe"] = jnp.sum(repertoire_infos["spe_scores"].mean(-1, keepdims=True).repeat(K, axis=1).reshape(-1)) / (nb_added+1e-6)
+	added_NK = repertoire_infos["added_full"]
+	nb_added = added_NK.sum()
+	metrics["avg_added_spe"] = jnp.sum(repertoire_infos["spe_scores"]*added_NK) / (nb_added+1e-6)
 	metrics["avg_parents_spe"] = jnp.sum(parents_spe*newly_added) / (nb_added+1e-6) 
+	metrics["avg_gen_spe"] = jnp.mean(repertoire_infos["spe_scores"])
 
 	return metrics
 
