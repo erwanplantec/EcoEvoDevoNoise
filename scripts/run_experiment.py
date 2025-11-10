@@ -11,12 +11,16 @@ import equinox as eqx
 import matplotlib.pyplot as plt
 import pandas as pd
 import numpy as np
+import os
+import datetime
+from functools import partial
 
 from src.qd import REPERTOIRES, MUTATIONS, METRICS, make_train_fn, MapElitesRepertoire, compute_cvt_centroids
 from src.policy import POLICIES
 from src.tasks import Task, TASKS
 from src.log import WandbLogger
 from src.plot import plot_repertoire
+from src.ckpt import ckpt_fn
 
 
 def get_kwargs(cfg: dict)->dict:
@@ -62,7 +66,9 @@ def run(cfg: dict,
         random_seed: int=0,
         nb_seeds: int=1,
         log: bool|int=False,
-        project: str="ednn"):
+        project: str="ednn",
+        data_ckpt_freq: int=-1,
+        full_ckpt_freq: int=-1):
 
     if log:
         logger = WandbLogger(project)
@@ -82,7 +88,45 @@ def run(cfg: dict,
 
     metrics_fn = METRICS[cfg["repertoire"]["which"]]
 
-    train_fn = make_train_fn(repertoire_cls,
+    KEY = jr.key(random_seed)
+    keys = jr.split(KEY, nb_seeds)
+    
+    # setup ckpting
+    do_data_ckpt = data_ckpt_freq > 0
+    do_full_ckpt = full_ckpt_freq > 0
+    ckpting = do_data_ckpt or do_full_ckpt
+    
+    if ckpting:
+        if log:
+            assert group is not None
+            subfolder = group
+        else:
+            subfolder = datetime.datetime.now().strftime('%d_%m_%y-%H:%M:%S')
+        group_ckpt_folder = f"ckpts/{subfolder}"
+
+    for r in range(nb_seeds):
+        if ckpting:
+            print("ckpting")
+            data_ckpt_folder = f"{group_ckpt_folder}/{r}/data"
+            full_ckpt_folder = f"{group_ckpt_folder}/{r}/full"
+            os.makedirs(data_ckpt_folder, exist_ok=True)
+            os.makedirs(full_ckpt_folder, exist_ok=True)
+            if do_data_ckpt:
+                data_ckpt_fn = partial(ckpt_fn, 
+                                       folder=data_ckpt_folder,
+                                       frequency=data_ckpt_freq,
+                                       clbk_fn=lambda state: eqx.tree_at(lambda s: s.repertoire.genotypes, state, None))
+            if do_full_ckpt:
+                full_ckpt_fn = partial(ckpt_fn, 
+                                       folder=full_ckpt_folder,
+                                       frequency=full_ckpt_freq)
+            def _ckpt_fn(state):
+                if do_data_ckpt:
+                    data_ckpt_fn(state)
+                if do_full_ckpt:
+                    full_ckpt_fn(state)
+
+        train_fn = make_train_fn(repertoire_cls,
                              mutation_fn,
                              task, 
                              policy_fctry,
@@ -94,11 +138,9 @@ def run(cfg: dict,
                              logger=logger, 
                              train_steps=cfg["train_steps"],
                              return_trace=False,
-                             repertoire_kwargs=get_kwargs(cfg["repertoire"]))
-
-    KEY = jr.key(random_seed)
-    keys = jr.split(KEY, nb_seeds)
-    for r in range(nb_seeds):
+                             repertoire_kwargs=get_kwargs(cfg["repertoire"]),
+                             ckpt_fn=_ckpt_fn if ckpting else None)
+        
         key = keys[r]
         
         if log:
@@ -147,7 +189,10 @@ if __name__ == '__main__':
     parser.add_argument("-n", "--name", default="", type=str)
     parser.add_argument("-r", "--reps", default=1, type=int)
     parser.add_argument("-s", "--seed", default=0, type=int)
+    parser.add_argument("-dcf", "--data_ckpt_frequency", type=int, default=-1)
+    parser.add_argument("-fcf", "--full_ckpt_frequency", type=int, default=-1)
 
     args = parser.parse_args()	
     cfg = load_cfg(args.cfg_file)
-    run(cfg=cfg, random_seed=args.seed, nb_seeds=args.reps, log=bool(args.log), project=args.project)
+    run(cfg=cfg, random_seed=args.seed, nb_seeds=args.reps, log=bool(args.log), project=args.project,
+        data_ckpt_freq=args.data_ckpt_frequency, full_ckpt_freq=args.full_ckpt_frequency)

@@ -1,5 +1,5 @@
 N: 8
-K: 3
+K: 1
 train_steps: 8
 nb_centroids: 512
 nb_init_genotypes: 4096
@@ -15,7 +15,7 @@ task:
   fitness: "flat"
 
 repertoire:
-  which: "spe_me"
+  which: "stochastic_spe"
 
 mutation: 
   which: "continuous"

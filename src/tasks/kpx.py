@@ -106,6 +106,7 @@ class KheperaxQDTask(Task):
         self.descriptor = descriptor
         self.max_steps = max_steps
         self.fitness = fitness
+        self.make_quad = make_quad
 
         if fitness=="target":
             cfg_cls = TargetKheperaxConfig
@@ -150,6 +151,8 @@ class KheperaxQDTask(Task):
 
         if self.descriptor=="xy":
             descriptor = jnp.asarray([final_state.robot.posture.x, final_state.robot.posture.y])
+            if self.make_quad:
+                descriptor = (descriptor + 1.0) * 0.5
         else:
             raise ValueError
 

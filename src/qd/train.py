@@ -10,7 +10,7 @@ from jaxtyping import Float, PyTree
 from .mutation import MutationFunction
 from ..policy import Policy
 from ..log import Logger
-from .mapelites import MapElitesRepertoire
+from .mapelites import MapElitesRepertoire, extract_parents_data
 
 type RNGKey=jax.Array
 type Genotype=PyTree
@@ -19,17 +19,6 @@ type Repertoire=MapElitesRepertoire
 class TrainState(PyTreeNode):
     repertoire: MapElitesRepertoire
     steps: int
-    
-def extract_parents_data(repertoire):
-    data =  {
-        "descriptors": repertoire.descriptors,
-        "fitnesses": repertoire.fitnesses
-    }
-    if hasattr(repertoire, "spe_scores"):
-        data["spe_scores"] = repertoire.spe_scores
-    else:
-        data["spe_scores"] = jnp.full_like(repertoire.fitnesses, jnp.nan)
-    return data
 
 def make_train_fn(repertoire_cls: type[MapElitesRepertoire], 
                   mutation_fn: MutationFunction, 
@@ -80,14 +69,15 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         
         key_sample, key_mut, key_task, key_add, key_eval = jr.split(key, 5)
         repertoire_sample: MapElitesRepertoire = state.repertoire.select(key_sample, N)
-        parents_extra_scores = extract_parents_data(repertoire_sample)
+        parents_infos = extract_parents_data(repertoire_sample)
         genotypes = mutation_fn(repertoire_sample.genotypes, jr.split(key_mut,N))
         fitnesses, descriptors, task_extra_scores = batched_eval_fn(genotypes, jr.split(key_task,N))
-        extra_scores = {
-            "parents": parents_extra_scores,
-            "task": task_extra_scores
-        }
-        repertoire, repertoire_infos = state.repertoire.add(genotypes, fitnesses, descriptors, extra_scores, key=key_add)
+        repertoire, repertoire_infos = state.repertoire.add(batch_of_genotypes=genotypes, 
+                                                            batch_of_fitnesses=fitnesses, 
+                                                            batch_of_descriptors=descriptors,
+                                                            batch_of_task_extra_scores= task_extra_scores, 
+                                                            batch_of_parents_infos=parents_infos,
+                                                            key=key_add)
 
         state = state.replace(repertoire=repertoire, steps=state.steps+1)
 
@@ -124,20 +114,14 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         init_genotypes = jax.vmap(lambda key: eqx.filter(policy_fctry(key), eqx.is_array))(jr.split(key_init, nb_init_genotypes))
         fitnesses, descriptors, task_extra_scores = batched_eval_fn(init_genotypes, jr.split(key_eval, nb_init_genotypes))
         N, K, B = descriptors.shape
-        extra_scores = {
-            "parents": {
-                "descriptors": jnp.full((N, B), jnp.nan),
-                "fitnesses": jnp.full((N,), jnp.nan),
-                "spe_scores": jnp.full((N,), jnp.nan)
-            },
-            "task": task_extra_scores
-        }
+        parents_data = repertoire_cls.default_parents_infos(N)
 
         init_repertoire = repertoire_cls.init(batch_of_genotypes=init_genotypes, 
                                               batch_of_fitnesses=fitnesses, 
                                               batch_of_descriptors=descriptors, 
                                               centroids=centroids, 
-                                              batch_of_extra_scores=extra_scores,
+                                              batch_of_task_extra_scores=task_extra_scores,
+                                              batch_of_parents_infos=parents_data,
                                               key=key_rep,
                                               **repertoire_kwargs)
 

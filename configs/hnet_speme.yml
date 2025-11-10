@@ -6,13 +6,14 @@ nb_init_genotypes: 4096
 
 policy:
   which: "hypernet"
-  sigma: 0.1
+  sigma: 0.01
 
 task: 
   which: "kpx"
   map: "snake"
   interface: "direct"
   fitness: "flat"
+  make_quad: true
 
 repertoire:
   which: "stochastic_spe"

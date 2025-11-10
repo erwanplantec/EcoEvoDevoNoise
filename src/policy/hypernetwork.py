@@ -13,14 +13,14 @@ class HyperNetworkPolicy(CTRNNPolicy):
     network: nn.Sequential
     tau: jax.Array
     bias: jax.Array
-    sigma: float
+    sigma: float|jax.Array
     latent_dims: int
     # ---
-    def __init__(self, latent_dims: int=16, dt: float=0.1, T: float=1.0, sigma: float=1.0, *, key: jax.Array):
+    def __init__(self, latent_dims: int=16, dt: float=0.1, T: float=1.0, sigma: float=1.0, sigma_is_parameter: bool=False, *, key: jax.Array):
         super().__init__(dt, T)
         k1, k2, k3, k4, k5, k6, k7, k8, k9 = jr.split(key, 9)
         self.latent_dims = latent_dims
-        self.sigma = sigma
+        self.sigma = sigma if not sigma_is_parameter else jnp.ones(())*sigma
         act_fn = jnn.tanh
         final_act_fn = lambda x: x
         self.network = nn.Sequential([
