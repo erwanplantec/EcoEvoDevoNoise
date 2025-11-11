@@ -12,18 +12,31 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 	""""""
 	repertoire = state.repertoire
 	occupied = ~jnp.isinf(repertoire.fitnesses)
-	coverage = occupied.sum() / occupied.shape[0]
+	nb_occupied = occupied.sum()
+	coverage = nb_occupied / occupied.shape[0]
 	qd_score = jnp.sum(jnp.where(occupied, repertoire.fitnesses+fitness_offset, 0.0))
 	best_fitness = jnp.max(repertoire.fitnesses)
-	avg_fitness = qd_score / occupied.sum()
+	avg_fitness = qd_score / nb_occupied
 	nb_genotypes_added = repertoire_infos["added"].sum()
+	
+	discovery_dists = jnp.linalg.norm(
+		repertoire.centroids[repertoire.niche_infos.discovery_from] - repertoire.centroids, axis=-1
+	)
+	avg_discovery_dist = jnp.sum(jnp.where(occupied, discovery_dists, 0.0)) / nb_occupied #type:ignore
+
+	last_addition_dists = jnp.linalg.norm(
+		repertoire.centroids[repertoire.niche_infos.last_addition_from] - repertoire.centroids, axis=-1
+	)
+	avg_addition_dist = jnp.sum(jnp.where(occupied, last_addition_dists, 0.0)) / nb_occupied #type:ignore
 
 	return {
 		"coverage": coverage, 
 		"qd_score": qd_score,
 		"avg_fitness": avg_fitness, 
 		"best_fitness": best_fitness, 
-		"nb_genotypes_added": nb_genotypes_added
+		"nb_genotypes_added": nb_genotypes_added,
+		"avg_discovery_dist": avg_discovery_dist,
+		"avg_addition_dist": avg_addition_dist
 	}
 
 def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,

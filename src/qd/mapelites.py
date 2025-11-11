@@ -7,12 +7,17 @@ from flax.struct import PyTreeNode
 from qdax.core.containers.repertoire import Repertoire
 from qdax.core.containers.mapelites_repertoire import get_cells_indices
 
+from .utils import do_hierarchical_selection
+
 class ParentData(PyTreeNode):
     niche_ids: jax.Array
     descriptors: jax.Array
     fitnesses: jax.Array
     spe_scores: jax.Array|None
     infos: PyTree
+
+class GenotypeInfos(PyTreeNode):
+    generation: jax.Array
 
 
 def extract_parents_data(repertoire: PyTree)->ParentData:
@@ -50,7 +55,7 @@ class MapElitesRepertoire(Repertoire):
     task_extra_scores: ExtraScore
     niche_infos: NicheInfos
     parents_infos: ParentData
-    genotype_infos: PyTree
+    genotype_infos: GenotypeInfos
     step: UInt32
     # ---
     def select(self, key: jax.Array, num_samples: int, selector=None):
@@ -66,7 +71,7 @@ class MapElitesRepertoire(Repertoire):
             batch_of_descriptors: jax.Array,
             batch_of_task_extra_scores: PyTree,
             batch_of_parents_infos: ParentData,
-            key=None):
+            key: jax.Array):
 
         if batch_of_fitnesses.ndim==2:
             batch_of_fitnesses = batch_of_fitnesses.mean(-1)
@@ -77,23 +82,14 @@ class MapElitesRepertoire(Repertoire):
 
         num_centroids = self.centroids.shape[0]
 
-        # get fitness segment max
-        best_fitnesses = jax.ops.segment_max(
-            batch_of_fitnesses,
-            batch_of_indices.astype(jnp.int32),
-            num_segments=num_centroids,
-        )
-
-        cond_values = jnp.take_along_axis(best_fitnesses, batch_of_indices, 0)
-
-        # put dominated fitness to -jnp.inf
-        batch_of_fitnesses = jnp.where(
-            batch_of_fitnesses == cond_values, batch_of_fitnesses, -jnp.inf
-        )
-
-        # get addition condition
-        current_fitnesses = jnp.take_along_axis(self.fitnesses, batch_of_indices, 0)
+        current_fitnesses = self.fitnesses[batch_of_indices]
         addition_condition = batch_of_fitnesses > current_fitnesses
+
+        addition_condition = do_hierarchical_selection(addition_condition, 
+                                                       jnp.stack([batch_of_fitnesses,
+                                                                  jr.uniform(key, batch_of_fitnesses.shape)], axis=0),
+                                                       batch_of_indices,
+                                                       num_centroids)
 
         # assign fake position when relevant : num_centroids is out of bound
         batch_of_indices = jnp.where(
@@ -140,6 +136,11 @@ class MapElitesRepertoire(Repertoire):
         new_parents_infos = jax.tree.map(lambda a, b: a.at[batch_of_indices].set(b),
                                          self.parents_infos,
                                          batch_of_parents_infos)
+        
+        batch_of_genotype_infos = GenotypeInfos(generation=batch_of_parents_infos.infos.generation+1)
+        new_genotype_infos = jax.tree.map(lambda a, b: a.at[batch_of_indices].set(b),
+                                          self.genotype_infos,
+                                          batch_of_genotype_infos)
 
         new_repertoire = MapElitesRepertoire(
             genotypes=new_repertoire_genotypes,
@@ -151,7 +152,7 @@ class MapElitesRepertoire(Repertoire):
             niche_infos=niche_infos,
             step=self.step+1,
             niche_ids=self.niche_ids,
-            genotype_infos={}
+            genotype_infos=new_genotype_infos
         )
 
         discovered_new_niches = addition_condition & jnp.isinf(self.fitnesses)[batch_of_indices]
@@ -169,8 +170,8 @@ class MapElitesRepertoire(Repertoire):
              batch_of_descriptors,
              centroids,
              batch_of_parents_infos,
-             batch_of_task_extra_scores=None,
-             key=None):
+             batch_of_task_extra_scores,
+             key):
 
         task_extra_scores = {} if batch_of_task_extra_scores is None else batch_of_task_extra_scores
 
@@ -224,7 +225,7 @@ class MapElitesRepertoire(Repertoire):
             niche_infos=default_niche_infos,
             step=jnp.zeros((), dtype=jnp.uint32),
             niche_ids=jnp.arange(num_centroids, dtype=jnp.uint32),
-            genotype_infos={}
+            genotype_infos=GenotypeInfos(generation=jnp.full(num_centroids, 0, dtype=jnp.uint32))
         )
 
     @classmethod
