@@ -82,7 +82,9 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         state = state.replace(repertoire=repertoire, steps=state.steps+1)
 
         if metrics_fn is not None:
-            metrics = metrics_fn(state, genotypes, fitnesses, descriptors, repertoire_infos)
+            metrics = metrics_fn(state=state, genotypes=genotypes, fitnesses=fitnesses, 
+                                 descriptors=descriptors, repertoire_infos=repertoire_infos, 
+                                 parents_infos=parents_infos)
         else:
             metrics = None
 

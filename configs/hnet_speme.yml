@@ -1,16 +1,16 @@
 N: 1024
 K: 8
 train_steps: 50_000
-nb_centroids: 4096
+nb_centroids: 512
 nb_init_genotypes: 4096
 
 policy:
   which: "hypernet"
-  sigma: 0.1
+  sigma: 0.05
 
 task: 
   which: "kpx"
-  map: "snake"
+  map: "standard"
   interface: "direct"
   fitness: "flat"
   make_quad: true

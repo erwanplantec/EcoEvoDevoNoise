@@ -1,6 +1,7 @@
 from jaxtyping import PyTree
 
-from .spe_mapelites import SpecialisationRepertoire
+from .mapelites import MapElitesRepertoire, ParentData
+from .spe_mapelites import SpecialisationRepertoire, StochasticSpecialisationRepertoire
 from .spe_mome import SpeMOME
 from .train import TrainState, Genotype
 
@@ -8,7 +9,7 @@ import jax
 import jax.numpy as jnp
 
 def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,
-                    repertoire_infos: PyTree, fitness_offset: float=0.0):
+                    repertoire_infos: PyTree, parents_infos: ParentData, fitness_offset: float=0.0):
 	""""""
 	repertoire = state.repertoire
 	occupied = ~jnp.isinf(repertoire.fitnesses)
@@ -40,13 +41,14 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 	}
 
 def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,
-                    repertoire_infos: PyTree, fitness_offset: float=0.0):
+                    repertoire_infos: PyTree, parents_infos: ParentData, fitness_offset: float=0.0):
 	""""""
 	metrics = default_metrics(state=state, 
 						   	  genotypes=genotypes, 
 						   	  fitnesses=fitnesses, 
 						   	  descriptors=descriptors, 
 						   	  repertoire_infos=repertoire_infos, 
+							  parents_infos=parents_infos,
 						   	  fitness_offset=fitness_offset)
 	repertoire = state.repertoire; assert isinstance(repertoire, SpecialisationRepertoire)
 	occupied = ~jnp.isinf(repertoire.fitnesses)
@@ -56,13 +58,14 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 	metrics["max_nb_additions_pg"] = jnp.max(repertoire_infos["nb_added"])
 	metrics["avg_nb_additions_pg"] = jnp.sum(repertoire_infos["nb_added"]) / metrics["nb_genotypes_added"]
 	# add metrics about spe of radiating genotypes
-	newly_added = repertoire.niche_infos.last_addition_step==(repertoire.step-1)
-	parents_spe = repertoire.parents_infos.infos.avg_spe
 	added_NK = repertoire_infos["added_full"]
-	nb_added = added_NK.sum()
-	metrics["avg_added_spe"] = jnp.sum(repertoire_infos["spe_scores"]*added_NK) / (nb_added+1e-6)
-	metrics["avg_parents_spe"] = jnp.sum(parents_spe*newly_added) / (nb_added+1e-6) 
+	N, K = added_NK.shape
+	added = added_NK.reshape(-1)
+	total_added = added_NK.sum()
+	metrics["avg_added_spe"] = jnp.sum(repertoire_infos["spe_scores"]*added_NK) / (total_added+1e-6)
 	metrics["avg_gen_spe"] = jnp.mean(repertoire_infos["spe_scores"])
+
+	metrics["avg_parents_spe"] = jnp.sum(parents_infos.infos.avg_spe[:,None].repeat(K, axis=1).reshape(-1)*added) / (total_added+1e-6)
 
 	return metrics
 
