@@ -84,6 +84,9 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 
 	metrics["avg_parents_spe"] = jnp.sum(parents_infos.infos.avg_spe[:,None].repeat(K, axis=1).reshape(-1)*added) / (total_added+1e-6)
 
+	metrics["avg_spe_delta"] = jnp.mean(parents_infos.infos.avg_spe - repertoire_infos.spe_scores.mean(-1))
+	metrics["spe_delta_distr"] = parents_infos.infos.avg_spe - repertoire_infos.spe_scores.mean(-1)
+
 	return metrics
 
 def spe_mome_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,
