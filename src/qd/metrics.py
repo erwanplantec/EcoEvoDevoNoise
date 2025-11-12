@@ -33,7 +33,7 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 
 	max_gen = repertoire.genotype_infos.generation.max()
 	sum_gen = jnp.sum(repertoire.genotype_infos.generation*occupied)
-	sum_gen = sum_gen / nb_occupied
+	avg_gen = sum_gen / nb_occupied
 
 	metrics = {
 		"coverage": coverage, 
@@ -42,7 +42,10 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 		"best_fitness": best_fitness, 
 		"nb_genotypes_added": nb_genotypes_added,
 		"avg_discovery_dist": avg_discovery_dist,
-		"avg_addition_dist": avg_addition_dist
+		"avg_addition_dist": avg_addition_dist,
+		"max_generation": max_gen,
+		"sum_generation": sum_gen,
+		"avg_generation": avg_gen
 	}
 
 	if hasattr(genotypes, "sigma"):
