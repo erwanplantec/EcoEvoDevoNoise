@@ -8,7 +8,7 @@ from jaxtyping import PyTree, Float
 from qdax.core.containers.mapelites_repertoire import compute_cvt_centroids, MapElitesRepertoire, get_cells_indices
 from flax.struct import PyTreeNode
 
-from .mapelites import MapElitesRepertoire, NicheInfos, ParentData, UpdateInfos
+from .mapelites import MapElitesRepertoire, NicheInfos, ParentData, UpdateInfos, GenotypeInfos as _GenotypeInfos
 from .utils import do_hierarchical_selection
 
 def compute_specialisation(descriptors, decay_rate: float=0.1):
@@ -18,7 +18,7 @@ def compute_specialisation(descriptors, decay_rate: float=0.1):
     scores = (1/K) * jnp.sum(effects, axis=0)
     return scores
 
-class GenotypeInfos(PyTreeNode):
+class GenotypeInfos(_GenotypeInfos):
     min_spe: jax.Array
     max_spe: jax.Array
     avg_spe: jax.Array
@@ -156,10 +156,12 @@ class SpecialisationRepertoire(MapElitesRepertoire):
         min_spe_scores = batch_of_spe_scores_NK.min(-1, keepdims=True).repeat(K, axis=-1).reshape(N*K)
         avg_spe_scores = batch_of_spe_scores_NK.mean(-1, keepdims=True).repeat(K, axis=-1).reshape(N*K)
         max_spe_scores = batch_of_spe_scores_NK.max(-1, keepdims=True).repeat(K, axis=-1).reshape(N*K)
+        generations = batch_of_parents_infos.infos.generation + 1
 
         new_genotype_infos = GenotypeInfos(min_spe=self.genotype_infos.min_spe.at[batch_of_indices].set(min_spe_scores),
                                            avg_spe=self.genotype_infos.avg_spe.at[batch_of_indices].set(avg_spe_scores),
-                                           max_spe=self.genotype_infos.max_spe.at[batch_of_indices].set(max_spe_scores))
+                                           max_spe=self.genotype_infos.max_spe.at[batch_of_indices].set(max_spe_scores),
+                                           generation=self.genotype_infos.generation.at[batch_of_indices].set(generations))
 
         new_parents_infos = jax.tree.map(
             lambda a, b: a.at[batch_of_indices].set(b), self.parents_infos, batch_of_parents_infos
@@ -210,7 +212,8 @@ class SpecialisationRepertoire(MapElitesRepertoire):
 
         default_genotype_infos = GenotypeInfos(min_spe=jnp.full(num_centroids, -jnp.inf),
                                                avg_spe=jnp.full(num_centroids, -jnp.inf),
-                                               max_spe=jnp.full(num_centroids, -jnp.inf))
+                                               max_spe=jnp.full(num_centroids, -jnp.inf),
+                                               generation=jnp.full(num_centroids, 0, dtype=jnp.uint32))
 
         default_task_extra_scores = jax.tree.map(
             lambda x: jnp.zeros((num_centroids, *x.shape)),
@@ -237,7 +240,8 @@ class SpecialisationRepertoire(MapElitesRepertoire):
     def default_parents_infos(cls, N, B=2):
         default_genotype_infos = GenotypeInfos(min_spe=jnp.full(N, -jnp.inf),
                                                avg_spe=jnp.full(N, -jnp.inf),
-                                               max_spe=jnp.full(N, -jnp.inf))
+                                               max_spe=jnp.full(N, -jnp.inf),
+                                               generation=jnp.full(N, 0, dtype=jnp.uint32))
          
         return ParentData(
             niche_ids=jnp.full(N, N, dtype=jnp.uint32),
