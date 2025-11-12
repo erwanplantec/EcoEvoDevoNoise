@@ -31,6 +31,10 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 	)
 	avg_addition_dist = jnp.sum(jnp.where(occupied, last_addition_dists, 0.0)) / nb_occupied #type:ignore
 
+	max_gen = repertoire.genotype_infos.generation.max()
+	sum_gen = jnp.sum(repertoire.genotype_infos.generation*occupied)
+	sum_gen = sum_gen / nb_occupied
+
 	metrics = {
 		"coverage": coverage, 
 		"qd_score": qd_score,
