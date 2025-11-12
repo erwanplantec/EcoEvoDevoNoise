@@ -8,7 +8,7 @@ from jaxtyping import PyTree, Float
 from qdax.core.containers.mapelites_repertoire import compute_cvt_centroids, MapElitesRepertoire, get_cells_indices
 from flax.struct import PyTreeNode
 
-from .mapelites import MapElitesRepertoire, NicheInfos, ParentData
+from .mapelites import MapElitesRepertoire, NicheInfos, ParentData, UpdateInfos
 from .utils import do_hierarchical_selection
 
 def compute_specialisation(descriptors, decay_rate: float=0.1):
@@ -24,6 +24,11 @@ class GenotypeInfos(PyTreeNode):
     avg_spe: jax.Array
 
 specialisation_thresholds = jnp.linspace(0.0, 1.0, 10)
+
+class SpeUpdateInfos(UpdateInfos):
+    nb_added: jax.Array #number cells each genotype has been added to (N,)
+    added_full: jax.Array #complete additions mask (N,k)
+    spe_scores: jax.Array #(N,k)
 
 class SpecialisationRepertoire(MapElitesRepertoire):
     # ---
@@ -84,13 +89,15 @@ class SpecialisationRepertoire(MapElitesRepertoire):
                                       batch_of_task_extra_scores=batch_of_task_extra_scores)
 
         added = addition_condition.reshape(N,K)
-        infos = {
-            "added": jnp.any(added, axis=-1),
-            "nb_added": jnp.sum(added, axis=-1),
-            "added_full": added,
-            "spe_scores": batch_of_spe_scores_NK
-        }
-        return new_repertoire, infos
+        discovered_new_niches = addition_condition & jnp.isinf(self.fitnesses)[batch_of_indices]
+        update_infos = SpeUpdateInfos(
+            added=jnp.any(added, axis=-1),
+            nb_added=jnp.sum(added, axis=-1),
+            added_full=added,
+            spe_scores=batch_of_spe_scores_NK,
+            discovered_new_niches=discovered_new_niches
+        )
+        return new_repertoire, update_infos
     
     def _update(self, 
                 addition_condition, 
@@ -239,67 +246,5 @@ class SpecialisationRepertoire(MapElitesRepertoire):
             spe_scores=jnp.full(N, jnp.nan),
             infos=default_genotype_infos
         )
-    
-
-class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
-    def add(self, #type:ignore
-            batch_of_genotypes: Float[PyTree, "N ..."], 
-            batch_of_fitnesses: Float[jax.Array, "N K"], 
-            batch_of_descriptors: Float[jax.Array, "N K B"],
-            batch_of_task_extra_scores: PyTree|None,
-            batch_of_parents_infos: ParentData,
-            key: jax.Array):
-        
-        N, K, B = batch_of_descriptors.shape
-        num_centroids = self.centroids.shape[0]
-        batch_of_spe_scores_NK = jax.vmap(compute_specialisation)(batch_of_descriptors)
-        
-        batch_of_fitnesses = batch_of_fitnesses.reshape(N * K)
-        batch_of_descriptors = batch_of_descriptors.reshape(N * K, B)
-        batch_of_spe_scores = batch_of_spe_scores_NK.reshape(N*K)
-        batch_of_genotypes = jax.tree.map(
-            lambda x: x[:,None].repeat(K, axis=1).reshape(N*K, *x.shape[1:]),
-            batch_of_genotypes
-        )
-        batch_of_task_extra_scores = {} if batch_of_task_extra_scores is None else batch_of_task_extra_scores
-        batch_of_task_extra_scores = jax.tree.map(lambda x: x.reshape(N*K, *x.shape[2:]), batch_of_task_extra_scores)
-        batch_of_parents_infos = jax.tree.map(
-            lambda x: x[:,None].repeat(K, axis=1).reshape(N*K, *x.shape[1:]),
-            batch_of_parents_infos
-        )
-        batch_of_indices = get_cells_indices(batch_of_descriptors, self.centroids)
-
-        k1, k2, k3 = jr.split(key, 3)
-        current_spe_scores = self.spe_scores
-        current_fitnesses = jnp.where(jr.bernoulli(k1, p=current_spe_scores), self.fitnesses, -jnp.inf)
-        current_fitnesses = current_fitnesses[batch_of_indices]
-
-        addition_condition = (
-            jnp.where(jr.bernoulli(k2, p=batch_of_spe_scores), batch_of_fitnesses, -jnp.inf) > current_fitnesses
-        )
-
-        selection_vars=jnp.stack([batch_of_fitnesses, batch_of_spe_scores, jr.uniform(k3, (N*K,))], axis=0)
-        addition_condition = do_hierarchical_selection(selection_mask=addition_condition,
-                                                       selection_vars=selection_vars,
-                                                       indices=batch_of_indices,
-                                                       num_centroids=num_centroids)
-
-        new_repertoire = self._update(addition_condition=addition_condition, 
-                                      batch_of_indices=batch_of_indices,
-                                      batch_of_fitnesses=batch_of_fitnesses,
-                                      batch_of_descriptors=batch_of_descriptors,
-                                      batch_of_genotypes=batch_of_genotypes,
-                                      batch_of_parents_infos=batch_of_parents_infos,
-                                      batch_of_spe_scores_NK=batch_of_spe_scores_NK,
-                                      batch_of_task_extra_scores=batch_of_task_extra_scores)
-
-        added = addition_condition.reshape(N,K)
-        infos = {
-            "added": jnp.any(added, axis=-1),
-            "nb_added": jnp.sum(added, axis=-1),
-            "added_full": added,
-            "spe_scores": batch_of_spe_scores_NK
-        }
-        return new_repertoire, infos
 
 

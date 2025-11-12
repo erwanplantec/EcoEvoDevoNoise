@@ -1,6 +1,7 @@
 from .mutation import MutationFunction, ContinuousMutation
 from .mapelites import MapElitesRepertoire
-from .spe_mapelites import SpecialisationRepertoire, StochasticSpecialisationRepertoire
+from .spe_mapelites import SpecialisationRepertoire
+from .stochastic_spe import StochasticSpecialisationRepertoire
 from .spe_mome import SpeMOME
 from .train import make_train_fn
 from .metrics import default_metrics, spe_me_metrics, spe_mome_metrics

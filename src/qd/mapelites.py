@@ -45,6 +45,10 @@ class NicheInfos(PyTreeNode):
     last_addition_step: jax.Array
     last_addition_from: jax.Array
 
+class UpdateInfos(PyTreeNode):
+    added: jax.Array # mask of added genotypes in current gen (N,)
+    discovered_new_niches: jax.Array # mask of genotyoes having disc new niche (N,)
+
 class MapElitesRepertoire(Repertoire):
     # ---
     genotypes: PyTree
@@ -156,12 +160,10 @@ class MapElitesRepertoire(Repertoire):
         )
 
         discovered_new_niches = addition_condition & jnp.isinf(self.fitnesses)[batch_of_indices]
-        addition_infos = {
-            "added": addition_condition,
-            "has_discovered_new_niches": discovered_new_niches
-        }
+        update_infos = UpdateInfos(added=addition_condition, 
+                                   discovered_new_niches=discovered_new_niches)
 
-        return new_repertoire, addition_infos
+        return new_repertoire, update_infos
     # ---
     @classmethod
     def init(cls, 

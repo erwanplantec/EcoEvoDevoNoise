@@ -1,7 +1,8 @@
 from jaxtyping import PyTree
 
-from .mapelites import MapElitesRepertoire, ParentData
-from .spe_mapelites import SpecialisationRepertoire, StochasticSpecialisationRepertoire
+from .mapelites import MapElitesRepertoire, ParentData, UpdateInfos
+from .spe_mapelites import SpecialisationRepertoire, SpeUpdateInfos
+from .stochastic_spe import StochasticSpecialisationRepertoire
 from .spe_mome import SpeMOME
 from .train import TrainState, Genotype
 
@@ -9,7 +10,7 @@ import jax
 import jax.numpy as jnp
 
 def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,
-                    repertoire_infos: PyTree, parents_infos: ParentData, fitness_offset: float=0.0):
+                    repertoire_infos: UpdateInfos, parents_infos: ParentData, fitness_offset: float=0.0):
 	""""""
 	repertoire = state.repertoire
 	occupied = ~jnp.isinf(repertoire.fitnesses)
@@ -18,7 +19,7 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 	qd_score = jnp.sum(jnp.where(occupied, repertoire.fitnesses+fitness_offset, 0.0))
 	best_fitness = jnp.max(repertoire.fitnesses)
 	avg_fitness = qd_score / nb_occupied
-	nb_genotypes_added = repertoire_infos["added"].sum()
+	nb_genotypes_added = repertoire_infos.added.sum()
 	
 	discovery_dists = jnp.linalg.norm(
 		repertoire.centroids[repertoire.niche_infos.discovery_from] - repertoire.centroids, axis=-1
@@ -41,7 +42,7 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 	}
 
 def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,
-                    repertoire_infos: PyTree, parents_infos: ParentData, fitness_offset: float=0.0):
+                    repertoire_infos: SpeUpdateInfos, parents_infos: ParentData, fitness_offset: float=0.0):
 	""""""
 	metrics = default_metrics(state=state, 
 						   	  genotypes=genotypes, 
@@ -53,17 +54,20 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 	repertoire = state.repertoire; assert isinstance(repertoire, SpecialisationRepertoire)
 	occupied = ~jnp.isinf(repertoire.fitnesses)
 	nb_occupied = occupied.sum()
+
 	metrics["avg_repertoire_spe"] = jnp.sum(occupied * repertoire.spe_scores) / nb_occupied
 	metrics["avg_genotype_spe"] = jnp.sum(repertoire.genotype_infos.avg_spe * occupied) / nb_occupied
-	metrics["max_nb_additions_pg"] = jnp.max(repertoire_infos["nb_added"])
-	metrics["avg_nb_additions_pg"] = jnp.sum(repertoire_infos["nb_added"]) / metrics["nb_genotypes_added"]
-	# add metrics about spe of radiating genotypes
-	added_NK = repertoire_infos["added_full"]
+
+	metrics["total_additions"] = jnp.sum(repertoire_infos.added_full)
+	metrics["max_nb_additions_pg"] = jnp.max(repertoire_infos.nb_added)
+	metrics["avg_nb_additions_pg"] = jnp.sum(repertoire_infos.nb_added) / metrics["nb_genotypes_added"]
+
+	added_NK = repertoire_infos.added_full
 	N, K = added_NK.shape
 	added = added_NK.reshape(-1)
 	total_added = added_NK.sum()
-	metrics["avg_added_spe"] = jnp.sum(repertoire_infos["spe_scores"]*added_NK) / (total_added+1e-6)
-	metrics["avg_gen_spe"] = jnp.mean(repertoire_infos["spe_scores"])
+	metrics["avg_added_spe"] = jnp.sum(repertoire_infos.spe_scores*added_NK) / (total_added+1e-6) #avg spe_score of added
+	metrics["avg_gen_spe"] = jnp.mean(repertoire_infos.spe_scores) #avg avg spe_score of gen
 
 	metrics["avg_parents_spe"] = jnp.sum(parents_infos.infos.avg_spe[:,None].repeat(K, axis=1).reshape(-1)*added) / (total_added+1e-6)
 
