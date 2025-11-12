@@ -31,7 +31,7 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 	)
 	avg_addition_dist = jnp.sum(jnp.where(occupied, last_addition_dists, 0.0)) / nb_occupied #type:ignore
 
-	return {
+	metrics = {
 		"coverage": coverage, 
 		"qd_score": qd_score,
 		"avg_fitness": avg_fitness, 
@@ -40,6 +40,12 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 		"avg_discovery_dist": avg_discovery_dist,
 		"avg_addition_dist": avg_addition_dist
 	}
+
+	if hasattr(genotypes, "sigma"):
+		if genotypes.sigma is not None:
+			metrics["avg_sigma"] = jnp.mean(jnp.abs(genotypes.sigma))
+
+	return metrics
 
 def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,
                     repertoire_infos: SpeUpdateInfos, parents_infos: ParentData, fitness_offset: float=0.0):
