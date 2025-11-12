@@ -7,11 +7,12 @@ nb_init_genotypes: 4096
 policy:
   which: "hypernet"
   sigma: 0.05
-  sigma_is_parameter: true
+  sigma_is_parameter: false
+  latent_dims: 2
 
 task: 
   which: "kpx"
-  map: "snake"
+  map: "standard"
   interface: "direct"
   fitness: "flat"
   make_quad: true
