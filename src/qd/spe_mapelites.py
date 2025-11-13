@@ -7,6 +7,7 @@ from typing import Optional
 from jaxtyping import PyTree, Float
 from qdax.core.containers.mapelites_repertoire import compute_cvt_centroids, MapElitesRepertoire, get_cells_indices
 from flax.struct import PyTreeNode
+from functools import partial
 
 from .mapelites import MapElitesRepertoire, NicheInfos, ParentData, UpdateInfos, GenotypeInfos as _GenotypeInfos
 from .utils import do_hierarchical_selection
@@ -46,7 +47,7 @@ class SpecialisationRepertoire(MapElitesRepertoire):
         
         N, K, B = batch_of_descriptors.shape
         num_centroids = self.centroids.shape[0]
-        batch_of_spe_scores_NK = jax.vmap(compute_specialisation)(batch_of_descriptors)
+        batch_of_spe_scores_NK = jax.vmap(partial(compute_specialisation, decay_rate=self.alpha))(batch_of_descriptors)
         
         batch_of_fitnesses = batch_of_fitnesses.reshape(N * K)
         batch_of_descriptors = batch_of_descriptors.reshape(N * K, B)

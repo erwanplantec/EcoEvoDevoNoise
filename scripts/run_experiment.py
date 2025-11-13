@@ -55,6 +55,9 @@ def make_task(cfg, policy)->Task:
     task = task_cls(prms_to_policy, **get_kwargs(cfg["task"]))
     return task
 
+def make_intervention_fn(cfg):
+    pass
+
 def load_cfg(filename):
     cfg_filename = f"configs/{filename}.yml"
     with open(cfg_filename, "r") as f:

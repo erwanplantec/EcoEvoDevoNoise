@@ -2,6 +2,7 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 from jaxtyping import Float, PyTree
+from functools import partial
 
 from .mapelites import ParentData, get_cells_indices
 from .spe_mapelites import SpecialisationRepertoire, SpeUpdateInfos, compute_specialisation
@@ -21,7 +22,7 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
         
         N, K, B = batch_of_descriptors.shape
         num_centroids = self.centroids.shape[0]
-        batch_of_spe_scores_NK = jax.vmap(compute_specialisation)(batch_of_descriptors)
+        batch_of_spe_scores_NK = jax.vmap(partial(compute_specialisation, decay_rate=self.alpha))(batch_of_descriptors)
         
         batch_of_fitnesses = batch_of_fitnesses.reshape(N * K)
         batch_of_descriptors = batch_of_descriptors.reshape(N * K, B)
@@ -44,7 +45,7 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
         current_fitnesses = current_fitnesses[batch_of_indices]
 
         addition_condition = (
-            jnp.where(jr.bernoulli(k2, p=batch_of_spe_scores), batch_of_fitnesses, -jnp.inf) > current_fitnesses
+            jnp.where(jr.bernoulli(k2, p=batch_of_spe_scores), batch_of_fitnesses, -jnp.inf) >= current_fitnesses
         )
 
         selection_vars=jnp.stack([batch_of_fitnesses, batch_of_spe_scores, jr.uniform(k3, (N*K,))], axis=0)

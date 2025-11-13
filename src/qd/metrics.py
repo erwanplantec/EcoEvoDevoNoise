@@ -82,6 +82,7 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 	added = added_NK.reshape(-1)
 	total_added = added_NK.sum()
 	metrics["avg_added_spe"] = jnp.sum(repertoire_infos.spe_scores*added_NK) / (total_added+1e-6) #avg spe_score of added
+	metrics["avg_added_gspe"] = jnp.sum(repertoire_infos.spe_scores.mean(-1) * repertoire_infos.nb_added) / (repertoire_infos.nb_added.sum()+1e-6)
 	metrics["avg_gen_spe"] = jnp.mean(repertoire_infos.spe_scores) #avg avg spe_score of gen
 
 	metrics["avg_parents_spe"] = jnp.sum(parents_infos.infos.avg_spe[:,None].repeat(K, axis=1).reshape(-1)*added) / (total_added+1e-6)
@@ -105,13 +106,13 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 
 	metrics["D(cd, d) (avg)"] = jnp.sum(dist_to_cd_from_d * occupied) / nb_occupied
 	metrics["D(pcd, d) (avg)"] = jnp.sum(dist_to_pcd_from_d * occupied) / nb_occupied
-	metrics["D(pcs, cd)) (avg)"] = jnp.sum(dist_to_pcd_from_cd * occupied) / nb_occupied
+	metrics["D(pcd, cd)) (avg)"] = jnp.sum(dist_to_pcd_from_cd * occupied) / nb_occupied
 
 	for s in specialisation_thresholds:
 		is_above = (repertoire.spe_scores>s)&occupied
-		n = is_above.sum()
-		metrics[f"D(pcd, d) | s>{s:.2f}(avg)"] = jnp.sum(dist_to_pcd_from_d * is_above) / n
-		metrics[f"D(pcd, cd) | s>{s:.2f}(avg)"] = jnp.sum(dist_to_pcd_from_cd * is_above) / n
+		n = is_above.sum() + 1e-6
+		metrics[f"D(pcd, d) | s>{s:.2f}(avg)"] = jnp.sum(dist_to_pcd_from_d * is_above) / n
+		metrics[f"D(pcd, cd) | s>{s:.2f}(avg)"] = jnp.sum(dist_to_pcd_from_cd * is_above) / n
 
 	return metrics
 

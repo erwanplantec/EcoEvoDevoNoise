@@ -1,7 +1,7 @@
 N: 1024
 K: 8
-train_steps: 50_000
-nb_centroids: 1024
+train_steps: 100_000
+nb_centroids: 512
 nb_init_genotypes: 4096
 
 policy:
@@ -12,16 +12,16 @@ policy:
 
 task: 
   which: "kpx"
-  map: "snake"
+  map: "standard"
   interface: "direct"
   fitness: "flat"
-  make_quad: true
+  make_quad: false
   lasers_topo: "front"
   nb_lasers: 7
 
 repertoire:
-  which: "stochastic_spe"
-  alpha: 1.0
+  which: "spe_me"
+  alpha: 0.1
 
 mutation: 
   which: "continuous"
