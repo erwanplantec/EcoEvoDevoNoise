@@ -34,6 +34,7 @@ class SpecialisationRepertoire(MapElitesRepertoire):
     # ---
     spe_scores: jax.Array
     genotype_infos: GenotypeInfos
+    alpha: float
     # ---
     def add(self, #type:ignore
             batch_of_genotypes: Float[PyTree, "N ..."], 
@@ -192,7 +193,7 @@ class SpecialisationRepertoire(MapElitesRepertoire):
 
 
     @classmethod
-    def init_default(cls, genotype, centroids, task_extra_score=None):
+    def init_default(cls, genotype, centroids, task_extra_score=None, alpha=0.1):
         num_centroids = centroids.shape[0]
 
         # default fitness is -inf
@@ -240,7 +241,8 @@ class SpecialisationRepertoire(MapElitesRepertoire):
             niche_infos=default_niche_infos,
             step=jnp.zeros((), dtype=jnp.uint32),
             niche_ids=jnp.arange(num_centroids, dtype=jnp.uint32),
-            genotype_infos=default_genotype_infos
+            genotype_infos=default_genotype_infos,
+            alpha=alpha
         )
     
     @classmethod

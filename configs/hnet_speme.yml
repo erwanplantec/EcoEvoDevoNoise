@@ -21,6 +21,7 @@ task:
 
 repertoire:
   which: "stochastic_spe"
+  alpha: 1.0
 
 mutation: 
   which: "continuous"

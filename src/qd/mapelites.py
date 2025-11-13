@@ -173,14 +173,16 @@ class MapElitesRepertoire(Repertoire):
              centroids,
              batch_of_parents_infos,
              batch_of_task_extra_scores,
-             key):
+             key,
+             **kwargs):
 
         task_extra_scores = {} if batch_of_task_extra_scores is None else batch_of_task_extra_scores
 
         take_one = lambda tree: jax.tree.map(lambda x: x[0], tree)
-        repertoire = cls.init_default(take_one(batch_of_genotypes),
-                                      centroids, 
-                                      take_one(task_extra_scores))
+        repertoire = cls.init_default(genotype=take_one(batch_of_genotypes),
+                                      centroids=centroids, 
+                                      task_extra_score=take_one(task_extra_scores),
+                                      **kwargs)
         repertoire, _ = repertoire.add(batch_of_genotypes=batch_of_genotypes,
                                        batch_of_fitnesses=batch_of_fitnesses,
                                        batch_of_descriptors=batch_of_descriptors,

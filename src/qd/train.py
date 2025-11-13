@@ -69,7 +69,11 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
     @jax.jit
     def _train_step(state: TrainState, step: int)->tuple[TrainState,dict|None]:
         
-        new_key, key_sample, key_mut, key_task, key_add, key_eval = jr.split(state.key, 6)
+        new_key, key_intervention, key_sample, key_mut, key_task, key_add, key_eval = jr.split(state.key, 7)
+
+        if intervention_fn is not None:
+            state = intervention_fn(state, step, key_intervention)
+
         repertoire_sample: MapElitesRepertoire = state.repertoire.select(key_sample, N)
         parents_infos = extract_parents_data(repertoire_sample)
         genotypes = mutation_fn(repertoire_sample.genotypes, jr.split(key_mut,N))
