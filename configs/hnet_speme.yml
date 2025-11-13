@@ -1,21 +1,23 @@
 N: 1024
 K: 8
 train_steps: 50_000
-nb_centroids: 512
+nb_centroids: 1024
 nb_init_genotypes: 4096
 
 policy:
   which: "hypernet"
-  sigma: 0.05
+  sigma: 0.03
   sigma_is_parameter: false
   latent_dims: 2
 
 task: 
   which: "kpx"
-  map: "standard"
+  map: "snake"
   interface: "direct"
   fitness: "flat"
   make_quad: true
+  lasers_topo: "front"
+  nb_lasers: 7
 
 repertoire:
   which: "stochastic_spe"
