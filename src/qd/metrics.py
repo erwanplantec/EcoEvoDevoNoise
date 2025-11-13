@@ -1,6 +1,6 @@
 from jaxtyping import PyTree
 
-from .mapelites import MapElitesRepertoire, ParentData, UpdateInfos
+from .mapelites import MapElitesRepertoire, ParentData, UpdateInfos, get_cells_indices
 from .spe_mapelites import SpecialisationRepertoire, SpeUpdateInfos
 from .stochastic_spe import StochasticSpecialisationRepertoire
 from .spe_mome import SpeMOME
@@ -88,15 +88,30 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 
 	metrics["avg_spe_delta"] = jnp.mean(parents_infos.infos.avg_spe - repertoire_infos.spe_scores.mean(-1))
 
-	dist_from_canonical = jnp.linalg.norm(
-		repertoire.centroids[repertoire.genotype_infos.genotype_niche] - repertoire.centroids,
+	canonical_descriptors = repertoire.centroids[repertoire.genotype_infos.canonical_niche]
+	dist_to_cd_from_d = jnp.linalg.norm(
+		canonical_descriptors - repertoire.centroids,
 		axis=-1
 	)
-	metrics["avg_addition_dist_from_canonical"] = jnp.sum(dist_from_canonical*occupied)/nb_occupied
+	parents_canonical_descriptors = repertoire.centroids[repertoire.parents_infos.infos.canonical_niche]
+	dist_to_pcd_from_d = jnp.linalg.norm(
+		repertoire.descriptors - parents_canonical_descriptors,
+		axis=-1
+	)
+	dist_to_pcd_from_cd = jnp.linalg.norm(
+		canonical_descriptors - parents_canonical_descriptors,
+		axis=-1
+	)
+
+	metrics["D(cd, d) (avg)"] = jnp.sum(dist_to_cd_from_d * occupied) / nb_occupied
+	metrics["D(pcd, d) (avg)"] = jnp.sum(dist_to_pcd_from_d * occupied) / nb_occupied
+	metrics["D(pcs, cd)) (avg)"] = jnp.sum(dist_to_pcd_from_cd * occupied) / nb_occupied
+
 	for s in specialisation_thresholds:
-		is_above = (repertoire.spe_scores > s) & occupied
+		is_above = (repertoire.spe_scores>s)&occupied
 		n = is_above.sum()
-		metrics[f"avg_addition_dist_from_canonical|s>{s:.2f}"] = jnp.sum(dist_from_canonical*is_above)/(n+1e-8)
+		metrics[f"D(pcd, d) | s>{s:.2f}(avg)"] = jnp.sum(dist_to_pcd_from_d * is_above) / n
+		metrics[f"D(pcd, cd) | s>{s:.2f}(avg)"] = jnp.sum(dist_to_pcd_from_cd * is_above) / n
 
 	return metrics
 

@@ -52,9 +52,12 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
                                                        selection_vars=selection_vars,
                                                        indices=batch_of_indices,
                                                        num_centroids=num_centroids)
+        
+        batch_of_indices = jnp.where(addition_condition,
+                                     batch_of_indices,
+                                     num_centroids)
 
-        new_repertoire = self._update(addition_condition=addition_condition, 
-                                      batch_of_indices=batch_of_indices,
+        new_repertoire = self._update(batch_of_indices=batch_of_indices,
                                       batch_of_fitnesses=batch_of_fitnesses,
                                       batch_of_descriptors=batch_of_descriptors,
                                       batch_of_genotypes=batch_of_genotypes,
@@ -71,6 +74,7 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
             added_full=added,
             spe_scores=batch_of_spe_scores_NK,
             discovered_new_niches=discovered_new_niches,
-            true_additions=added & spe_addition_condition.reshape(N,K)
+            true_additions=added & spe_addition_condition.reshape(N,K),
+            added_where=batch_of_indices
         )
         return new_repertoire, update_infos
