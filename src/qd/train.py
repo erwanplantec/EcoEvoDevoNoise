@@ -19,6 +19,7 @@ type Repertoire=MapElitesRepertoire
 class TrainState(PyTreeNode):
     repertoire: MapElitesRepertoire
     steps: int
+    key: jax.Array
 
 def make_train_fn(repertoire_cls: type[MapElitesRepertoire], 
                   mutation_fn: MutationFunction, 
@@ -31,6 +32,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                   *,
                   metrics_fn: Callable|None=None,
                   evaluation_fn: Callable|None=None,
+                  intervention_fn: Callable|None=None,
                   nb_devices: int|None=None,
                   nb_init_genotypes: int|None=None,
                   mutation_fn_is_batched: bool=False,
@@ -65,9 +67,9 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
     mutation_fn = jax.jit(mutation_fn, out_shardings=sharding) #type:ignore
     # ---
     @jax.jit
-    def _train_step(state: TrainState, key: jax.Array)->tuple[TrainState,dict|None]:
+    def _train_step(state: TrainState, step: int)->tuple[TrainState,dict|None]:
         
-        key_sample, key_mut, key_task, key_add, key_eval = jr.split(key, 5)
+        new_key, key_sample, key_mut, key_task, key_add, key_eval = jr.split(state.key, 6)
         repertoire_sample: MapElitesRepertoire = state.repertoire.select(key_sample, N)
         parents_infos = extract_parents_data(repertoire_sample)
         genotypes = mutation_fn(repertoire_sample.genotypes, jr.split(key_mut,N))
@@ -79,7 +81,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                                                             batch_of_parents_infos=parents_infos,
                                                             key=key_add)
 
-        state = state.replace(repertoire=repertoire, steps=state.steps+1)
+        state = state.replace(repertoire=repertoire, steps=state.steps+1, key=new_key)
 
         if metrics_fn is not None:
             metrics = metrics_fn(state=state, genotypes=genotypes, fitnesses=fitnesses, 
@@ -127,9 +129,9 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                                               key=key_rep,
                                               **repertoire_kwargs)
 
-        init_state = TrainState(repertoire=init_repertoire, steps=0) #type:ignore
+        init_state = TrainState(repertoire=init_repertoire, steps=0, key=key_train) 
         
-        results = jax.lax.scan(_train_step, init_state, jr.split(key_train, train_steps))
+        results = jax.lax.scan(_train_step, init_state, jnp.arange(train_steps))
 
         return results
 
