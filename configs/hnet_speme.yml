@@ -6,7 +6,7 @@ nb_init_genotypes: 4096
 
 policy:
   which: "hypernet"
-  sigma: 0.03
+  sigma: 0.05
   sigma_is_parameter: false
   latent_dims: 2
 

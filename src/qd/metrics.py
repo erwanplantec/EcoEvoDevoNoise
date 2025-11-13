@@ -54,6 +54,8 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 
 	return metrics
 
+specialisation_thresholds = [float(s) for s in jnp.linspace(0.0, 1.0, 10)]
+
 def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,
                     repertoire_infos: SpeUpdateInfos, parents_infos: ParentData, fitness_offset: float=0.0):
 	""""""
@@ -91,6 +93,10 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 		axis=-1
 	)
 	metrics["avg_addition_dist_from_canonical"] = jnp.sum(dist_from_canonical*occupied)/nb_occupied
+	for s in specialisation_thresholds:
+		is_above = (repertoire.spe_scores > s) & occupied
+		n = is_above.sum()
+		metrics[f"avg_addition_dist_from_canonical|s>{s:.2f}"] = jnp.sum(dist_from_canonical*is_above)/(n+1e-8)
 
 	return metrics
 

@@ -24,7 +24,6 @@ class GenotypeInfos(_GenotypeInfos):
     avg_spe: jax.Array
     genotype_niche: jax.Array
 
-specialisation_thresholds = jnp.linspace(0.0, 1.0, 10)
 
 class SpeUpdateInfos(UpdateInfos):
     nb_added: jax.Array #number cells each genotype has been added to (N,)
