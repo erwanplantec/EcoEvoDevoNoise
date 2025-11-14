@@ -93,7 +93,7 @@ class MapElitesRepertoire(Repertoire):
         num_centroids = self.centroids.shape[0]
 
         current_fitnesses = self.fitnesses[batch_of_indices]
-        addition_condition = batch_of_fitnesses > current_fitnesses
+        addition_condition = batch_of_fitnesses >= current_fitnesses
 
         addition_condition = do_hierarchical_selection(addition_condition, 
                                                        jnp.stack([batch_of_fitnesses,
