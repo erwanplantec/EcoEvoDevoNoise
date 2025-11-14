@@ -2,6 +2,7 @@ from .mutation import MutationFunction, ContinuousMutation
 from .mapelites import MapElitesRepertoire
 from .spe_mapelites import SpecialisationRepertoire
 from .stochastic_spe import StochasticSpecialisationRepertoire
+from .greedy_me import GreedyMapElites
 from .spe_mome import SpeMOME
 from .train import make_train_fn
 from .metrics import default_metrics, spe_me_metrics, spe_mome_metrics
@@ -11,7 +12,8 @@ REPERTOIRES = {
 	"spe_me": SpecialisationRepertoire,
     "spe_mome": SpeMOME,
 	"me": MapElitesRepertoire,
-    "stochastic_spe": StochasticSpecialisationRepertoire
+    "stochastic_spe": StochasticSpecialisationRepertoire,
+    "greedy_me": GreedyMapElites
 }
 
 MUTATIONS = {
@@ -22,5 +24,6 @@ METRICS = {
     "me": default_metrics,
     "spe_me": spe_me_metrics,
     "spe_mome": spe_mome_metrics,
-    "stochastic_spe": spe_me_metrics
+    "stochastic_spe": spe_me_metrics,
+    "greedy_me": default_metrics
 }

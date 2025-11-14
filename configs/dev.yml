@@ -16,7 +16,7 @@ task:
   fitness: "flat"
 
 repertoire:
-  which: "me"
+  which: "greedy_me"
 
 mutation: 
   which: "continuous"
@@ -25,4 +25,5 @@ mutation:
 
 evaluation:
   sample_size: 64
+  K: 8
 
