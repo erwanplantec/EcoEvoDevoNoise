@@ -15,7 +15,9 @@ import os
 import datetime
 from functools import partial
 
-from src.qd import REPERTOIRES, MUTATIONS, METRICS, make_train_fn, MapElitesRepertoire, compute_cvt_centroids
+from src.qd import REPERTOIRES, MUTATIONS, METRICS, compute_cvt_centroids
+from src.qd.train import TrainState, make_train_fn
+from src.qd.spe_mapelites import compute_specialisation, get_cells_indices
 from src.policy import POLICIES
 from src.tasks import Task, TASKS
 from src.log import WandbLogger
@@ -55,6 +57,37 @@ def make_task(cfg, policy)->Task:
     task = task_cls(prms_to_policy, **get_kwargs(cfg["task"]))
     return task
 
+def make_evaluation_fn(cfg, task):
+    """"""
+    sample_size = cfg["evaluation"].get("sample_size")
+    #sample_frequency = cfg["evaluation"].get("sample_frequency")
+    
+    if not sample_size :
+        return lambda *args, **kwargs: {}
+    
+    K = cfg["evaluation"].get("K", cfg["K"])
+    
+    @jax.vmap
+    def batched_eval_fn(genotype, key):
+        return jax.vmap(task, in_axes=(None,0))(genotype, jr.split(key, K))
+    
+    def _evaluation_fn(state: TrainState, key: jax.Array):
+        
+        key_select, key_eval = jr.split(key, 2)
+        sample = state.repertoire.select(key_select, sample_size)
+        fitnesses, descriptors, _ = batched_eval_fn(sample.genotypes, jr.split(key_eval, sample_size))
+
+        spe_scores = jax.vmap(partial(compute_specialisation, decay_rate=cfg["repertoire"].get("alpha", 0.1)))(descriptors)
+
+        evaluation_metrics = {
+            "specialisation (avg)": jnp.mean(spe_scores),
+            "fitness (avg)": jnp.mean(fitnesses)
+        }
+
+        return evaluation_metrics
+
+    return _evaluation_fn
+
 def make_intervention_fn(cfg):
     pass
 
@@ -86,10 +119,12 @@ def run(cfg: dict,
     # 2. define policy
     policy, policy_fctry = make_policy(cfg)
 
-    # 3, make evaluation function
+    # 3, make task
     task = make_task(cfg, policy)
 
     metrics_fn = METRICS[cfg["repertoire"]["which"]]
+
+    evaluation_fn = make_evaluation_fn(cfg, task)
 
     KEY = jr.key(random_seed)
     keys = jr.split(KEY, nb_seeds)
@@ -138,6 +173,7 @@ def run(cfg: dict,
                              K=cfg["K"],
                              nb_init_genotypes=cfg.get("nb_init_genotypes", cfg["N"]),
                              metrics_fn=metrics_fn,
+                             evaluation_fn=evaluation_fn,
                              logger=logger, 
                              train_steps=cfg["train_steps"],
                              return_trace=False,

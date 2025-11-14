@@ -23,3 +23,6 @@ mutation:
   sigma_mut: 0.03
   mut_rate: 1.0
 
+evaluation:
+  sample_size: 64
+
