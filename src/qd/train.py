@@ -10,7 +10,7 @@ from jaxtyping import Float, PyTree
 from .mutation import MutationFunction
 from ..policy import Policy
 from ..log import Logger
-from .mapelites import MapElitesRepertoire, extract_parents_data
+from .mapelites import MapElitesRepertoire
 
 type RNGKey=jax.Array
 type Genotype=PyTree
@@ -75,7 +75,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
             state = intervention_fn(state, step, key_intervention)
 
         repertoire_sample: MapElitesRepertoire = state.repertoire.select(key_sample, N)
-        parents_infos = extract_parents_data(repertoire_sample)
+        parents_infos = repertoire_cls.extract_parents_data(repertoire_sample)
         genotypes = mutation_fn(repertoire_sample.genotypes, jr.split(key_mut,N))
         fitnesses, descriptors, task_extra_scores = batched_eval_fn(genotypes, jr.split(key_task,N))
         repertoire, repertoire_infos = state.repertoire.add(batch_of_genotypes=genotypes, 
@@ -122,16 +122,14 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         init_genotypes = jax.vmap(lambda key: eqx.filter(policy_fctry(key), eqx.is_array))(jr.split(key_init, nb_init_genotypes))
         fitnesses, descriptors, task_extra_scores = batched_eval_fn(init_genotypes, jr.split(key_eval, nb_init_genotypes))
         N, K, B = descriptors.shape
-        parents_data = repertoire_cls.default_parents_infos(N)
 
         init_repertoire = repertoire_cls.init(batch_of_genotypes=init_genotypes, 
-                                              batch_of_fitnesses=fitnesses, 
-                                              batch_of_descriptors=descriptors, 
-                                              centroids=centroids, 
-                                              batch_of_task_extra_scores=task_extra_scores,
-                                              batch_of_parents_infos=parents_data,
-                                              key=key_rep,
-                                              **repertoire_kwargs)
+                                                 batch_of_fitnesses=fitnesses, 
+                                                 batch_of_descriptors=descriptors, 
+                                                 batch_of_task_extra_scores=task_extra_scores,
+                                                 centroids=centroids,
+                                                 key=key_rep,
+                                                 **repertoire_kwargs)
 
         init_state = TrainState(repertoire=init_repertoire, steps=0, key=key_train) 
         

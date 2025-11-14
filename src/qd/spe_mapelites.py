@@ -9,8 +9,9 @@ from qdax.core.containers.mapelites_repertoire import compute_cvt_centroids, Map
 from flax.struct import PyTreeNode
 from functools import partial
 
-from .mapelites import MapElitesRepertoire, NicheInfos, ParentData, UpdateInfos, GenotypeInfos as _GenotypeInfos
+from .mapelites import MapElitesRepertoire, NicheInfos, ParentData as _ParentData, UpdateInfos, GenotypeInfos as _GenotypeInfos
 from .utils import do_hierarchical_selection
+from ..utils import pytree_repeat
 
 def compute_specialisation(descriptors, decay_rate: float=0.1):
     K, B = descriptors.shape
@@ -20,10 +21,31 @@ def compute_specialisation(descriptors, decay_rate: float=0.1):
     return scores
 
 class GenotypeInfos(_GenotypeInfos):
+    # ---
     min_spe: jax.Array
     max_spe: jax.Array
     avg_spe: jax.Array
     canonical_niche: jax.Array
+    # ---
+    @classmethod
+    def default(cls):
+        _infos = _GenotypeInfos.default()
+        return GenotypeInfos(min_spe=jnp.full((), -jnp.inf),
+                             avg_spe=jnp.full((), -jnp.inf),
+                             max_spe=jnp.full((), -jnp.inf),
+                             canonical_niche=jnp.full((), 0, dtype=jnp.uint32),
+                             generation=_infos.generation)
+    
+class ParentData(_ParentData):
+    spe_scores: jax.Array
+    infos: GenotypeInfos
+    @classmethod
+    def default(cls):
+        default = _ParentData.default()
+        return ParentData(niche_ids=default.niche_ids,
+                          fitnesses=default.fitnesses,
+                          infos=GenotypeInfos.default(),
+                          spe_scores=jnp.full((), -jnp.inf))
 
 
 class SpeUpdateInfos(UpdateInfos):
@@ -35,7 +57,18 @@ class SpecialisationRepertoire(MapElitesRepertoire):
     # ---
     spe_scores: jax.Array
     genotype_infos: GenotypeInfos
+    parents_infos: ParentData
     alpha: float
+    # ---
+    @classmethod
+    def extract_parents_data(cls, repertoire: PyTree)->ParentData:
+        data =  ParentData(
+            niche_ids=repertoire.niche_ids,
+            fitnesses=repertoire.fitnesses,
+            infos=repertoire.genotype_infos,
+            spe_scores=repertoire.spe_scores
+        )
+        return data
     # ---
     def add(self, #type:ignore
             batch_of_genotypes: Float[PyTree, "N ..."], 
@@ -189,12 +222,36 @@ class SpecialisationRepertoire(MapElitesRepertoire):
         )
 
         return new_repertoire
+    
+    @classmethod
+    def init(cls, 
+             batch_of_genotypes, #type:ignore
+             batch_of_fitnesses,
+             batch_of_descriptors,
+             centroids,
+             batch_of_task_extra_scores,
+             key,
+             **kwargs):
+
+        task_extra_scores = {} if batch_of_task_extra_scores is None else batch_of_task_extra_scores
+        N, *_, B = batch_of_descriptors.shape
+
+        take_one = lambda tree: jax.tree.map(lambda x: x[0], tree)
+        repertoire = cls.init_default(genotype=take_one(batch_of_genotypes),
+                                      centroids=centroids, 
+                                      task_extra_score=take_one(task_extra_scores),
+                                      **kwargs)
+        repertoire, _ = repertoire.add(batch_of_genotypes=batch_of_genotypes,
+                                       batch_of_fitnesses=batch_of_fitnesses,
+                                       batch_of_descriptors=batch_of_descriptors,
+                                       batch_of_task_extra_scores=task_extra_scores,
+                                       batch_of_parents_infos=pytree_repeat(ParentData.default(), N),
+                                       key=key)
+        return repertoire
         
-
-
     @classmethod
     def init_default(cls, genotype, centroids, task_extra_score=None, alpha=0.1):
-        num_centroids = centroids.shape[0]
+        num_centroids, B = centroids.shape
 
         # default fitness is -inf
         default_fitnesses = -jnp.inf * jnp.ones(shape=num_centroids)
@@ -228,7 +285,7 @@ class SpecialisationRepertoire(MapElitesRepertoire):
             task_extra_score
         )
 
-        default_parent_infos = cls.default_parents_infos(num_centroids)
+        default_parent_infos = pytree_repeat(ParentData.default(), num_centroids)
 
         return cls(
             genotypes=default_genotypes,
@@ -245,20 +302,5 @@ class SpecialisationRepertoire(MapElitesRepertoire):
             alpha=alpha
         )
     
-    @classmethod
-    def default_parents_infos(cls, N, B=2):
-        default_genotype_infos = GenotypeInfos(min_spe=jnp.full(N, -jnp.inf),
-                                               avg_spe=jnp.full(N, -jnp.inf),
-                                               max_spe=jnp.full(N, -jnp.inf),
-                                               generation=jnp.full(N, 0, dtype=jnp.uint32),
-                                               canonical_niche=jnp.full(N, N, dtype=jnp.uint32))
-         
-        return ParentData(
-            niche_ids=jnp.full(N, N, dtype=jnp.uint32),
-            descriptors=jnp.full((N,B), -jnp.inf),
-            fitnesses=jnp.full(N, -jnp.inf),
-            spe_scores=jnp.full(N, jnp.nan),
-            infos=default_genotype_infos
-        )
 
 

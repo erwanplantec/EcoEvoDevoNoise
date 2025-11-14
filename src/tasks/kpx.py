@@ -156,7 +156,7 @@ class KheperaxQDTask(Task):
         else:
             raise ValueError
 
-        return fitness, descriptor, None
+        return fitness, descriptor, {}
     #-------------------------------------------------------------------
     def rollout(self, policy_prms, key):
         with_trace = False

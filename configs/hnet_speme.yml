@@ -20,10 +20,13 @@ task:
   nb_lasers: 7
 
 repertoire:
-  which: "spe_me"
+  which: "stochastic_spe"
   alpha: 0.1
 
 mutation: 
   which: "continuous"
   sigma_mut: 0.03
   mut_rate: 1.0
+
+evaluation:
+  sample_size: 64

@@ -1,7 +1,7 @@
 from jaxtyping import PyTree
 
-from .mapelites import MapElitesRepertoire, ParentData, UpdateInfos, get_cells_indices
-from .spe_mapelites import SpecialisationRepertoire, SpeUpdateInfos
+from .mapelites import MapElitesRepertoire, ParentData as MEParentData, UpdateInfos, get_cells_indices
+from .spe_mapelites import SpecialisationRepertoire, SpeUpdateInfos, ParentData as SpeParentData
 from .stochastic_spe import StochasticSpecialisationRepertoire
 from .spe_mome import SpeMOME
 from .train import TrainState, Genotype
@@ -10,7 +10,7 @@ import jax
 import jax.numpy as jnp
 
 def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,
-                    repertoire_infos: UpdateInfos, parents_infos: ParentData, fitness_offset: float=0.0):
+                    repertoire_infos: UpdateInfos, parents_infos: MEParentData, fitness_offset: float=0.0):
 	""""""
 	repertoire = state.repertoire
 	occupied = ~jnp.isinf(repertoire.fitnesses)
@@ -57,7 +57,7 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 specialisation_thresholds = [float(s) for s in jnp.linspace(0.0, 1.0, 10)]
 
 def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,
-                    repertoire_infos: SpeUpdateInfos, parents_infos: ParentData, fitness_offset: float=0.0):
+                    repertoire_infos: SpeUpdateInfos, parents_infos: SpeParentData, fitness_offset: float=0.0):
 	""""""
 	metrics = default_metrics(state=state, 
 						   	  genotypes=genotypes, 
@@ -67,6 +67,7 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 							  parents_infos=parents_infos,
 						   	  fitness_offset=fitness_offset)
 	repertoire = state.repertoire; assert isinstance(repertoire, SpecialisationRepertoire)
+	assert isinstance(parents_infos, SpeParentData)
 	occupied = ~jnp.isinf(repertoire.fitnesses)
 	nb_occupied = occupied.sum()
 
@@ -85,7 +86,7 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 	metrics["avg_added_gspe"] = jnp.sum(repertoire_infos.spe_scores.mean(-1) * repertoire_infos.nb_added) / (repertoire_infos.nb_added.sum()+1e-6)
 	metrics["avg_gen_spe"] = jnp.mean(repertoire_infos.spe_scores) #avg avg spe_score of gen
 
-	metrics["avg_parents_spe"] = jnp.sum(parents_infos.infos.avg_spe[:,None].repeat(K, axis=1).reshape(-1)*added) / (total_added+1e-6)
+	metrics["avg_parents_spe"] = jnp.sum(parents_infos.infos.avg_spe[:,None].repeat(K, axis=1).reshape(-1)*added) / (total_added+1e-6) 
 
 	metrics["avg_spe_delta"] = jnp.mean(parents_infos.infos.avg_spe - repertoire_infos.spe_scores.mean(-1))
 
@@ -94,7 +95,7 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 		canonical_descriptors - repertoire.centroids,
 		axis=-1
 	)
-	parents_canonical_descriptors = repertoire.centroids[repertoire.parents_infos.infos.canonical_niche]
+	parents_canonical_descriptors = repertoire.centroids[repertoire.parents_infos.infos.canonical_niche] 
 	dist_to_pcd_from_d = jnp.linalg.norm(
 		repertoire.descriptors - parents_canonical_descriptors,
 		axis=-1

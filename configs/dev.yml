@@ -16,7 +16,7 @@ task:
   fitness: "flat"
 
 repertoire:
-  which: "stochastic_spe"
+  which: "me"
 
 mutation: 
   which: "continuous"
