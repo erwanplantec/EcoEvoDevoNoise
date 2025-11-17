@@ -17,7 +17,7 @@ def compute_specialisation(descriptors, decay_rate: float=0.1):
     K, B = descriptors.shape
     dists = jnp.linalg.norm(descriptors[:,None]-descriptors[None], axis=-1) #(K,K)
     effects = jnp.where(jnp.identity(K, dtype=jnp.bool), 0.0, jnp.exp(-dists/decay_rate))
-    scores = (1/K) * jnp.sum(effects, axis=0)
+    scores = (1/(K-1)) * jnp.sum(effects, axis=0)
     return scores
 
 class GenotypeInfos(_GenotypeInfos):
