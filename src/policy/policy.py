@@ -72,19 +72,3 @@ class CTRNNPolicy(Policy):
         return state
     # ---
 
-class DirectCTRNNPolicy(Policy):
-    #-------------------------------------------------------------------
-    W: jax.Array
-    tau: jax.Array
-    gain: jax.Array
-    b: jax.Array
-    #-------------------------------------------------------------------
-    def __init__(self, nb_neurons):
-        self.W = jnp.zeros((nb_neurons,nb_neurons))
-        self.tau = jnp.zeros(nb_neurons)
-        self.gain = jnp.zeros(nb_neurons)
-        self.b = jnp.zeros(nb_neurons)
-    #-------------------------------------------------------------------
-    def init(self, key: jax.Array) -> PolicyState:
-         return CTRNN(v=jnp.zeros_like(self.tau), W=self.W, tau=self.tau, 
-                      b=self.b, gain=self.gain, mask=jnp.ones(self.b.shape, dtype=bool))

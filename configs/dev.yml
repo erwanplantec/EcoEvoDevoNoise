@@ -5,9 +5,8 @@ nb_centroids: 512
 nb_init_genotypes: 16
 
 policy:
-  which: "hypernet"
-  sigma: 0.1
-  sigma_is_parameter: true
+  which: "direct"
+  nb_neurons: 64
 
 task: 
   which: "kpx"

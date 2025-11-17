@@ -1,7 +1,8 @@
 import equinox as eqx
-from .policy import Policy, CTRNNPolicy
+from .policy import Policy
 from .rand import RANDPolicy
 from .hypernetwork import HyperNetworkPolicy
+from .direct import DirectCTRNNPolicy
 
 def make_prms_to_policy_fn(policy: Policy):
 	_, sttcs = eqx.partition(policy, eqx.is_array)
@@ -9,6 +10,6 @@ def make_prms_to_policy_fn(policy: Policy):
 
 POLICIES = {
 	"rand": RANDPolicy,
-	"direct": CTRNNPolicy,
+	"direct": DirectCTRNNPolicy,
 	"hypernet": HyperNetworkPolicy,
 }
