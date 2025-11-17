@@ -20,8 +20,7 @@ task:
   nb_lasers: 7
 
 repertoire:
-  which: "spe_me"
-  alpha: 0.1
+  which: "greedy_me"
 
 mutation: 
   which: "continuous"

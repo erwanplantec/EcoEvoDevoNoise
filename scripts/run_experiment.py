@@ -92,9 +92,9 @@ def make_intervention_fn(cfg):
     intervention_cfg = cfg.get("intervention", None)
     if intervention_cfg is None:
         return None
-    fn = INTERVENTIONS[intervention_cfg["which"]]
-    fn = partial(fn, **get_kwargs(intervention_cfg))
-    return fn
+    cls = INTERVENTIONS[intervention_cfg["which"]]
+    intervention_fn = cls(**get_kwargs(intervention_cfg))
+    return intervention_fn
 
 
 def load_cfg(filename):
@@ -131,6 +131,8 @@ def run(cfg: dict,
     metrics_fn = METRICS[cfg["repertoire"]["which"]]
 
     evaluation_fn = make_evaluation_fn(cfg, task)
+
+    intervention_fn = make_intervention_fn(cfg)
 
     KEY = jr.key(random_seed)
     keys = jr.split(KEY, nb_seeds)
@@ -184,6 +186,7 @@ def run(cfg: dict,
                              nb_init_genotypes=cfg.get("nb_init_genotypes", cfg["N"]),
                              metrics_fn=metrics_fn,
                              evaluation_fn=evaluation_fn,
+                             intervention_fn=intervention_fn,
                              logger=logger, 
                              train_steps=cfg["train_steps"],
                              return_trace=False,

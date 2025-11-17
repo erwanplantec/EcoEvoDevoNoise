@@ -51,12 +51,12 @@ class ZoneDeletionIntervention(Intervention):
         super().__init__(frequency, warmup_steps)
         self.radius = radius
     # ---
-    def zone_deletion(self, state: TrainState, key: jax.Array)->TrainState:
+    def do_intervention(self, state: TrainState, key: jax.Array)->TrainState:
         repertoire = state.repertoire
         min_descr = jnp.min(repertoire.centroids, axis=0)
         max_descr = jnp.max(repertoire.centroids, axis=0)
 
-        center = jr.uniform(key, (2,), minval=min_descr, maxval=max_descr)
+        center = jr.uniform(key, min_descr.shape, minval=min_descr, maxval=max_descr)
 
         del_mask = jnp.linalg.norm(repertoire.centroids-center[None], axis=-1) < self.radius
         
