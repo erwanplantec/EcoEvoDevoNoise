@@ -71,6 +71,8 @@ def spe_me_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array,
 	occupied = ~jnp.isinf(repertoire.fitnesses)
 	nb_occupied = occupied.sum()
 
+	metrics["specialisation_diversity"] = jnp.sum(repertoire.spe_scores * occupied)
+
 	metrics["avg_repertoire_spe"] = jnp.sum(occupied * repertoire.spe_scores) / nb_occupied
 	metrics["avg_genotype_spe"] = jnp.sum(repertoire.genotype_infos.avg_spe * occupied) / nb_occupied
 
