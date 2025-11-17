@@ -229,7 +229,10 @@ def run(cfg: dict,
                     continue
             run.summary.update()
 
-
+            try:
+                os.system("wandb sync --clean-force --clean-old-hours 0")
+            except:
+                pass
 
 if __name__ == '__main__':
     import argparse
