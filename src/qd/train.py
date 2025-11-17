@@ -72,7 +72,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         new_key, key_intervention, key_sample, key_mut, key_task, key_add, key_eval = jr.split(state.key, 7)
 
         if intervention_fn is not None:
-            state = intervention_fn(state, step, key_intervention)
+            state = intervention_fn(state, key_intervention)
 
         repertoire_sample: MapElitesRepertoire = state.repertoire.select(key_sample, N)
         parents_infos = repertoire_cls.extract_parents_data(repertoire_sample)

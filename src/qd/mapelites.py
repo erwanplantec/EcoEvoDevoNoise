@@ -68,6 +68,18 @@ class MapElitesRepertoire(Repertoire):
         )
         return data
     # ---
+    @property
+    def num_centroids(self):
+        return self.centroids.shape[0]
+    @property
+    def num_descriptors(self):
+        return self.descriptors.shape[2]
+    @property
+    def B(self):
+        return self.num_descriptors
+    def is_occupied(self):
+        return ~jnp.isinf(self.fitnesses)
+    # ---
     def select(self, key: jax.Array, num_samples: int, selector=None):
         num_centroids = self.centroids.shape[0]
         occupied = ~jnp.isinf(self.fitnesses)

@@ -7,6 +7,7 @@ from .spe_mome import SpeMOME
 from .train import make_train_fn
 from .metrics import default_metrics, spe_me_metrics, spe_mome_metrics
 from qdax.core.containers.mapelites_repertoire import compute_cvt_centroids, compute_euclidean_centroids
+from .intervention import zone_deletion, uniform_deletion
 
 REPERTOIRES = {
 	"spe_me": SpecialisationRepertoire,
@@ -26,4 +27,9 @@ METRICS = {
     "spe_mome": spe_mome_metrics,
     "stochastic_spe": spe_me_metrics,
     "greedy_me": default_metrics
+}
+
+INTERVENTIONS = {
+    "zone": zone_deletion,
+    "uniform": uniform_deletion
 }

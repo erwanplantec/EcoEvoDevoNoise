@@ -15,7 +15,7 @@ import os
 import datetime
 from functools import partial
 
-from src.qd import REPERTOIRES, MUTATIONS, METRICS, compute_cvt_centroids
+from src.qd import REPERTOIRES, MUTATIONS, METRICS, INTERVENTIONS, compute_cvt_centroids
 from src.qd.train import TrainState, make_train_fn
 from src.qd.spe_mapelites import compute_specialisation, get_cells_indices
 from src.policy import POLICIES
@@ -89,7 +89,13 @@ def make_evaluation_fn(cfg, task):
     return _evaluation_fn
 
 def make_intervention_fn(cfg):
-    pass
+    intervention_cfg = cfg.get("intervention", None)
+    if intervention_cfg is None:
+        return None
+    fn = INTERVENTIONS[intervention_cfg["which"]]
+    fn = partial(fn, **get_kwargs(intervention_cfg))
+    return fn
+
 
 def load_cfg(filename):
     cfg_filename = f"configs/{filename}.yml"

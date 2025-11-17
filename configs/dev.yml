@@ -27,3 +27,7 @@ evaluation:
   sample_size: 64
   K: 8
 
+intervention:
+  which: "uniform"
+  radius: 0.2
+

@@ -40,7 +40,7 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
         batch_of_indices = get_cells_indices(batch_of_descriptors, self.centroids)
 
         k1, k2, k3 = jr.split(key, 3)
-        current_spe_scores = self.spe_scores
+        current_spe_scores = jnp.where(self.is_occupied(), self.spe_scores, -jnp.inf)
         current_fitnesses = jnp.where(jr.bernoulli(k1, p=current_spe_scores), self.fitnesses, -jnp.inf)
         current_fitnesses = current_fitnesses[batch_of_indices]
 

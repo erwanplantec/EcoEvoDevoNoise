@@ -103,7 +103,7 @@ class SpecialisationRepertoire(MapElitesRepertoire):
             self.fitnesses, batch_of_indices, 0
         )
         current_spe_scores = jnp.take_along_axis(
-            self.spe_scores, batch_of_indices, 0
+            jnp.where(self.is_occupied(), self.spe_scores, -jnp.inf), batch_of_indices, 0
         )
 
         addition_condition = (batch_of_fitnesses >= current_fitnesses) & (batch_of_spe_scores >= current_spe_scores)
