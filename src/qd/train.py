@@ -71,9 +71,6 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         
         new_key, key_intervention, key_sample, key_mut, key_task, key_add, key_eval = jr.split(state.key, 7)
 
-        if intervention_fn is not None:
-            state = intervention_fn(state, key_intervention)
-
         repertoire_sample: MapElitesRepertoire = state.repertoire.select(key_sample, N)
         parents_infos = repertoire_cls.extract_parents_data(repertoire_sample)
         genotypes = mutation_fn(repertoire_sample.genotypes, jr.split(key_mut,N))
@@ -86,6 +83,9 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                                                             key=key_add)
 
         state = state.replace(repertoire=repertoire, steps=state.steps+1, key=new_key)
+
+        if intervention_fn is not None:
+            state = intervention_fn(state, key_intervention)
 
         if metrics_fn is not None:
             metrics = metrics_fn(state=state, genotypes=genotypes, fitnesses=fitnesses, 
@@ -124,12 +124,12 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         N, K, B = descriptors.shape
 
         init_repertoire = repertoire_cls.init(batch_of_genotypes=init_genotypes, 
-                                                 batch_of_fitnesses=fitnesses, 
-                                                 batch_of_descriptors=descriptors, 
-                                                 batch_of_task_extra_scores=task_extra_scores,
-                                                 centroids=centroids,
-                                                 key=key_rep,
-                                                 **repertoire_kwargs)
+                                              batch_of_fitnesses=fitnesses, 
+                                              batch_of_descriptors=descriptors, 
+                                              batch_of_task_extra_scores=task_extra_scores,
+                                              centroids=centroids,
+                                              key=key_rep,
+                                              **repertoire_kwargs)
 
         init_state = TrainState(repertoire=init_repertoire, steps=0, key=key_train) 
         
