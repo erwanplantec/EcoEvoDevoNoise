@@ -9,7 +9,6 @@ import jax.numpy as jnp
 import jax.random as jr
 import equinox as eqx
 import matplotlib.pyplot as plt
-import pandas as pd
 import numpy as np
 import os
 import datetime
@@ -147,6 +146,8 @@ def run(cfg: dict,
         else:
             subfolder = datetime.datetime.now().strftime('%d_%m_%y-%H:%M:%S')
         group_ckpt_folder = f"ckpts/{subfolder}"
+    else:
+        group_ckpt_folder=None
 
     for r in range(nb_seeds):
         if ckpting:
@@ -169,6 +170,8 @@ def run(cfg: dict,
                     data_ckpt_fn(state)
                 if do_full_ckpt:
                     full_ckpt_fn(state)
+        else:
+            _ckpt_fn = None #type:ignore
 
         train_fn = make_train_fn(repertoire_cls,
                              mutation_fn,
