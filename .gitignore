@@ -5,6 +5,7 @@ __pycache__/
 *$py.class
 wandb/
 ckpts/
+configs/
 
 # C extensions
 *.so
