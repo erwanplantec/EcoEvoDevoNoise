@@ -13,6 +13,7 @@ import numpy as np
 import os
 import datetime
 from functools import partial
+import pandas as pd
 
 from src.qd import REPERTOIRES, MUTATIONS, METRICS, INTERVENTIONS, compute_cvt_centroids
 from src.qd.train import TrainState, make_train_fn
