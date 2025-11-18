@@ -230,7 +230,7 @@ def run(cfg: dict,
             run.summary.update()
 
             try:
-                os.system("wandb sync --clean-force --clean-old-hours 0")
+                os.system("uv run python -m wandb sync --clean-force --clean-old-hours 0")
             except:
                 pass
 
