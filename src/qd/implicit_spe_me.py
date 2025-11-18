@@ -40,7 +40,7 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
 
         key, key_fit = jr.split(key)
         
-        batch_of_fitnesses = jr.lognormal(key_fit, sigma=1-specialisation_scores)
+        batch_of_fitnesses = jr.lognormal(key_fit, sigma=specialisation_scores)
         
         new_me_repertoire, update_infos = super().add(batch_of_genotypes=batch_of_genotypes,
                                                       batch_of_fitnesses=batch_of_fitnesses,
