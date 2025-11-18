@@ -5,7 +5,7 @@ from jaxtyping import PyTree
 
 from .mapelites import MapElitesRepertoire, ParentData
 
-class GreedyMapElites(MapElitesRepertoire):
+class GreedyMapElitesRepertoire(MapElitesRepertoire):
     """Greedily consider all K repetitions as potential additons for each of the N genotypes.
     Simply reshape (N, K, ...) shaped arrays into (N*K, ...) and add it as in classical MapElites rpertoire
     """
@@ -21,4 +21,11 @@ class GreedyMapElites(MapElitesRepertoire):
             lambda x: x.reshape(N*K, *x.shape[2:]),
             [batch_of_fitnesses, batch_of_descriptors, batch_of_task_extra_scores]
         )
-        return super().add(batch_of_genotypes, batch_of_fitnesses, batch_of_descriptors, batch_of_task_extra_scores, batch_of_parents_infos, key)
+        new_repertoire, update_infos = super().add(batch_of_genotypes=batch_of_genotypes, 
+                                                   batch_of_fitnesses=batch_of_fitnesses, 
+                                                   batch_of_descriptors=batch_of_descriptors, 
+                                                   batch_of_task_extra_scores=batch_of_task_extra_scores, 
+                                                   batch_of_parents_infos=batch_of_parents_infos, 
+                                                   key=key)
+        return new_repertoire, update_infos
+        

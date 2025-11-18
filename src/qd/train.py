@@ -130,6 +130,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                                               centroids=centroids,
                                               key=key_rep,
                                               **repertoire_kwargs)
+        assert isinstance(init_repertoire, repertoire_cls)
 
         init_state = TrainState(repertoire=init_repertoire, steps=0, key=key_train) 
         

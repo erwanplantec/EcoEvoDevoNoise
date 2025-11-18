@@ -164,16 +164,14 @@ class MapElitesRepertoire(Repertoire):
                                           self.genotype_infos,
                                           batch_of_genotype_infos)
 
-        new_repertoire = MapElitesRepertoire(
+        new_repertoire = self.replace(
             genotypes=new_repertoire_genotypes,
             fitnesses=new_fitnesses,
             descriptors=new_descriptors,
-            centroids=self.centroids,
             task_extra_scores=new_task_extra_scores,
             parents_infos=new_parents_infos,
             niche_infos=niche_infos,
             step=self.step+1,
-            niche_ids=self.niche_ids,
             genotype_infos=new_genotype_infos
         )
 

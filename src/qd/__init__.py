@@ -2,7 +2,7 @@ from .mutation import MutationFunction, ContinuousMutation
 from .mapelites import MapElitesRepertoire
 from .spe_mapelites import SpecialisationRepertoire
 from .stochastic_spe import StochasticSpecialisationRepertoire
-from .greedy_me import GreedyMapElites
+from .greedy_me import GreedyMapElitesRepertoire
 from .implicit_spe_me import ImplicitSpecialisationMapElites
 from .spe_mome import SpeMOME
 from .train import make_train_fn
@@ -15,7 +15,7 @@ REPERTOIRES = {
     "spe_mome": SpeMOME,
 	"me": MapElitesRepertoire,
     "stochastic_spe": StochasticSpecialisationRepertoire,
-    "greedy_me": GreedyMapElites,
+    "greedy_me": GreedyMapElitesRepertoire,
     "implicit_me": ImplicitSpecialisationMapElites
 }
 
