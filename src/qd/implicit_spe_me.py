@@ -3,6 +3,7 @@ from .mapelites import (MapElitesRepertoire,
                         get_cells_indices, 
                         GenotypeInfos, 
                         NicheInfos)
+from .spe_mapelites import compute_specialisation
 from ..utils import pytree_repeat
 
 import jax
@@ -25,6 +26,9 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
             key: jax.Array):
 
         N, K, B = batch_of_descriptors.shape
+        
+        specialisation_scores = jax.vmap(compute_specialisation)(batch_of_descriptors).reshape(N*K) #N*K
+        
         batch_of_genotypes, batch_of_parents_infos = jax.tree.map(
             lambda x: x[:,None].repeat(K, axis=1).reshape(N*K, *x.shape[1:]),
             [batch_of_genotypes, batch_of_parents_infos]
@@ -34,19 +38,17 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
             [batch_of_fitnesses, batch_of_descriptors, batch_of_task_extra_scores]
         )
 
-        batch_of_indices = get_cells_indices(batch_of_descriptors, self.centroids)
+        key, key_fit = jr.split(key)
         
-        on_own_niche = batch_of_indices == batch_of_parents_infos.niche_ids
-        key, key_plus, key_minus = jr.split(key, 3)
-        batch_of_fitnesses = jnp.where(on_own_niche, 
-                                       jr.lognormal(key_plus,  sigma=self.sigma_plus, shape=(N*K,)),
-                                       jr.lognormal(key_minus, sigma=self.sigma_minus, shape=(N*K,)))
+        batch_of_fitnesses = jr.lognormal(key_fit, sigma=1-specialisation_scores)
+        
         new_me_repertoire, update_infos = super().add(batch_of_genotypes=batch_of_genotypes,
                                                       batch_of_fitnesses=batch_of_fitnesses,
                                                       batch_of_descriptors=batch_of_descriptors,
                                                       batch_of_task_extra_scores=batch_of_task_extra_scores,
                                                       batch_of_parents_infos=batch_of_parents_infos,
                                                       key=key)
+
         new_repertoire = self.replace(genotypes=new_me_repertoire.genotypes,
                                       fitnesses=new_me_repertoire.fitnesses,
                                       descriptors=new_me_repertoire.descriptors,
