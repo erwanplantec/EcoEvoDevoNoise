@@ -14,8 +14,7 @@ from jaxtyping import PyTree
 
 class ImplicitSpecialisationMapElites(MapElitesRepertoire):
     # ---
-    sigma_plus: float
-    sigma_minus: float
+    exponent: float
     # ---
     def add(self, 
             batch_of_genotypes: PyTree, 
@@ -40,7 +39,8 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
 
         key, key_fit = jr.split(key)
         
-        batch_of_fitnesses = jr.lognormal(key_fit, sigma=specialisation_scores)
+        sigmas = jnp.pow(specialisation_scores, self.exponent)
+        batch_of_fitnesses = jr.lognormal(key_fit, sigma=sigmas)
         
         new_me_repertoire, update_infos = super().add(batch_of_genotypes=batch_of_genotypes,
                                                       batch_of_fitnesses=batch_of_fitnesses,
@@ -67,8 +67,7 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
              centroids, 
              batch_of_task_extra_scores, 
              key,
-             sigma_plus: float=1.0,
-             sigma_minus: float=0.1):
+             exponent: float=1.0):
 
         task_extra_scores = {} if batch_of_task_extra_scores is None else batch_of_task_extra_scores
         N, *_, B = batch_of_descriptors.shape
@@ -76,7 +75,8 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
         take_one = lambda tree: jax.tree.map(lambda x: x[0], tree)
         repertoire = cls.init_default(genotype=take_one(batch_of_genotypes),
                                       centroids=centroids, 
-                                      task_extra_score=take_one(task_extra_scores))
+                                      task_extra_score=take_one(task_extra_scores),
+                                      exponent=exponent)
         repertoire, _ = repertoire.add(batch_of_genotypes=batch_of_genotypes,
                                        batch_of_fitnesses=batch_of_fitnesses,
                                        batch_of_descriptors=batch_of_descriptors,
@@ -90,8 +90,7 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
                      genotype, 
                      centroids, 
                      task_extra_score,
-                     sigma_plus: float=1.0,
-                     sigma_minus: float=0.1):
+                     exponent: float=1.0):
         num_centroids, B = centroids.shape
 
         # default fitness is -inf
@@ -129,8 +128,7 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
             step=jnp.zeros((), dtype=jnp.uint32),
             niche_ids=jnp.arange(num_centroids, dtype=jnp.uint32),
             genotype_infos=GenotypeInfos(generation=jnp.full(num_centroids, 0, dtype=jnp.uint32)),
-            sigma_plus=sigma_plus, 
-            sigma_minus=sigma_minus
+            exponent=exponent
         )
 
 

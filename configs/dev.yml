@@ -16,8 +16,7 @@ task:
 
 repertoire:
   which: "implicit_me"
-  sigma_plus: 1.0
-  sigma_minus: 0.1
+  exponent: 1.0
 
 mutation: 
   which: "continuous"
