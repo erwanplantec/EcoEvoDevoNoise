@@ -15,7 +15,9 @@ task:
   fitness: "rand_lognormal"
 
 repertoire:
-  which: "greedy_me"
+  which: "implicit_me"
+  sigma_plus: 1.0
+  sigma_minus: 0.1
 
 mutation: 
   which: "continuous"

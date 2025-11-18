@@ -185,14 +185,13 @@ class MapElitesRepertoire(Repertoire):
         return new_repertoire, update_infos
     # ---
     @classmethod
-    def init(cls, 
-             batch_of_genotypes, #type:ignore
+    def init(cls, #type:ignore
+             batch_of_genotypes, 
              batch_of_fitnesses,
              batch_of_descriptors,
              centroids,
              batch_of_task_extra_scores,
-             key,
-             **kwargs):
+             key):
 
         task_extra_scores = {} if batch_of_task_extra_scores is None else batch_of_task_extra_scores
         N, *_, B = batch_of_descriptors.shape
@@ -200,8 +199,7 @@ class MapElitesRepertoire(Repertoire):
         take_one = lambda tree: jax.tree.map(lambda x: x[0], tree)
         repertoire = cls.init_default(genotype=take_one(batch_of_genotypes),
                                       centroids=centroids, 
-                                      task_extra_score=take_one(task_extra_scores),
-                                      **kwargs)
+                                      task_extra_score=take_one(task_extra_scores))
         repertoire, _ = repertoire.add(batch_of_genotypes=batch_of_genotypes,
                                        batch_of_fitnesses=batch_of_fitnesses,
                                        batch_of_descriptors=batch_of_descriptors,

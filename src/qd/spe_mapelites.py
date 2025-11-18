@@ -56,8 +56,8 @@ class SpeUpdateInfos(UpdateInfos):
 class SpecialisationRepertoire(MapElitesRepertoire):
     # ---
     spe_scores: jax.Array
-    genotype_infos: GenotypeInfos
-    parents_infos: ParentData
+    genotype_infos: GenotypeInfos #type:ignore
+    parents_infos: ParentData     #type:ignore
     alpha: float
     # ---
     @classmethod
