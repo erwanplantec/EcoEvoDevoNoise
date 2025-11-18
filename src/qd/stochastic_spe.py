@@ -45,7 +45,7 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
         current_fitnesses = current_fitnesses[batch_of_indices]
 
         addition_condition = (
-            jnp.where(jr.bernoulli(k2, p=batch_of_spe_scores), batch_of_fitnesses, -jnp.inf) >= current_fitnesses
+            jnp.where(jr.bernoulli(k2, p=batch_of_spe_scores), batch_of_fitnesses, -jnp.inf) > current_fitnesses
         )
 
         selection_vars=jnp.stack([batch_of_fitnesses, batch_of_spe_scores, jr.uniform(k3, (N*K,))], axis=0)

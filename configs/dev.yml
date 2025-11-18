@@ -12,7 +12,7 @@ task:
   which: "kpx"
   map: "snake"
   interface: "direct"
-  fitness: "flat"
+  fitness: "rand_lognormal"
 
 repertoire:
   which: "greedy_me"
@@ -25,8 +25,4 @@ mutation:
 evaluation:
   sample_size: 64
   K: 8
-
-intervention:
-  which: "uniform"
-  radius: 0.2
 

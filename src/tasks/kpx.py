@@ -1,5 +1,3 @@
-from os import sep
-
 from ..policy import Policy
 from .core import *
 
@@ -142,12 +140,15 @@ class KheperaxQDTask(Task):
             fitness = infos["cum_rewards"]
         elif self.fitness=="target":
             fitness = final_state.reward
-        elif self.fitness=="random":
-            fitness = jr.uniform(key_aux)
+        elif self.fitness=="rand_normal":
+            fitness = jr.normal(key_aux)
+        elif self.fitness=="rand_lognormal":
+            fitness = jr.lognormal(key_aux, sigma=1.0)
         elif self.fitness=="flat":
             fitness = jnp.zeros(())
         else:
             raise ValueError
+        assert isinstance(fitness, jax.Array)
 
         if self.descriptor=="xy":
             descriptor = jnp.asarray([final_state.robot.posture.x, final_state.robot.posture.y])
