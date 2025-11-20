@@ -123,17 +123,19 @@ def deep_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, d
                     repertoire_infos: UpdateInfos, parents_infos: MEParentData, fitness_offset: float=0.0):
     """"""
     repertoire = state.repertoire
-    occupied = ~jnp.isinf(repertoire.fitnesses)
+    C, D, B = repertoire.descriptors.shape
+    occupied = jnp.any(~jnp.isinf(repertoire.fitnesses), axis=-1)
     nb_occupied = occupied.sum()
-    coverage = nb_occupied / occupied.shape[0]
-    qd_score = jnp.sum(jnp.where(occupied, repertoire.fitnesses+fitness_offset, 0.0))
+    coverage = nb_occupied / C
+
+    qd_score = jnp.sum(jnp.where(repertoire.is_occupied(), repertoire.fitnesses+fitness_offset, 0.0))
     best_fitness = jnp.max(repertoire.fitnesses)
     avg_fitness = qd_score / nb_occupied
     nb_genotypes_added = repertoire_infos.added.sum()
 
     max_gen = repertoire.genotype_infos.generation.max()
-    sum_gen = jnp.sum(repertoire.genotype_infos.generation*occupied)
-    avg_gen = sum_gen / nb_occupied
+    sum_gen = jnp.sum(repertoire.genotype_infos.generation*repertoire.is_occupied())
+    avg_gen = sum_gen / repertoire.is_occupied().sum()
 
     metrics = {
         "coverage": coverage, 
