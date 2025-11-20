@@ -93,7 +93,7 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
              centroids, 
              batch_of_task_extra_scores, 
              key, 
-             exponent=0.1,
+             exponent=1.0,
              **kwargs):
         return super().init(batch_of_genotypes=batch_of_genotypes, 
                             batch_of_fitnesses=batch_of_fitnesses, 

@@ -3,6 +3,8 @@ import jax
 from flax.struct import PyTreeNode
 from jaxtyping import PyTree
 
+from qdax.core.containers.mapelites_repertoire import get_cells_indices
+
 
 def do_hierarchical_selection(selection_mask, selection_vars, indices, num_centroids):
     """

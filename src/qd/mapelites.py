@@ -27,19 +27,27 @@ class ParentData(PyTreeNode):
     # ---
     @classmethod
     def default(cls):
-        return ParentData(niche_ids=jnp.full((), jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32),
-                          fitnesses=jnp.full((), -jnp.inf),
-                          infos=GenotypeInfos.default())
+        return cls(niche_ids=jnp.full((), jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32),
+                   fitnesses=jnp.full((), -jnp.inf),
+                   infos=GenotypeInfos.default())
 
 # class ExtraScore(PyTreeNode):
 #     parent: ParentData
 #     task: PyTree
 
 class NicheInfos(PyTreeNode):
+    # ---
     discovery_step: jax.Array
     discovery_from: jax.Array
     last_addition_step: jax.Array
     last_addition_from: jax.Array
+    # ---
+    @classmethod
+    def default(cls):
+        return cls(discovery_step=jnp.asarray(-jnp.inf),
+                   discovery_from=jnp.asarray(jnp.iinfo(jnp.uint32).max),
+                   last_addition_step=jnp.asarray(jnp.iinfo(jnp.uint32).max),
+                   last_addition_from=jnp.asarray(jnp.iinfo(jnp.uint32).max))
 
 class UpdateInfos(PyTreeNode):
     added: jax.Array # mask of added genotypes in current gen (N,)
@@ -96,8 +104,15 @@ class MapElitesRepertoire(Repertoire):
             key: jax.Array):
 
         if batch_of_fitnesses.ndim==2:
-            batch_of_fitnesses = batch_of_fitnesses.mean(-1)
-            batch_of_descriptors = batch_of_descriptors.mean(1)
+            N, K, _ = batch_of_descriptors.shape
+            batch_of_genotypes, batch_of_parents_infos = jax.tree.map(
+                lambda x: x[:,None].repeat(K, axis=1).reshape(N*K, *x.shape[1:]),
+                [batch_of_genotypes, batch_of_parents_infos]
+            )
+            batch_of_fitnesses, batch_of_descriptors, batch_of_task_extra_scores = jax.tree.map(
+                lambda x: x.reshape(N*K, *x.shape[2:]),
+                [batch_of_fitnesses, batch_of_descriptors, batch_of_task_extra_scores]
+            )
     
 
         batch_of_indices = get_cells_indices(batch_of_descriptors, self.centroids)
@@ -189,7 +204,8 @@ class MapElitesRepertoire(Repertoire):
              batch_of_descriptors,
              centroids,
              batch_of_task_extra_scores,
-             key):
+             key,
+             **kwargs):
 
         task_extra_scores = {} if batch_of_task_extra_scores is None else batch_of_task_extra_scores
         N, *_, B = batch_of_descriptors.shape
@@ -197,7 +213,8 @@ class MapElitesRepertoire(Repertoire):
         take_one = lambda tree: jax.tree.map(lambda x: x[0], tree)
         repertoire = cls.init_default(genotype=take_one(batch_of_genotypes),
                                       centroids=centroids, 
-                                      task_extra_score=take_one(task_extra_scores))
+                                      task_extra_score=take_one(task_extra_scores),
+                                      **kwargs)
         repertoire, _ = repertoire.add(batch_of_genotypes=batch_of_genotypes,
                                        batch_of_fitnesses=batch_of_fitnesses,
                                        batch_of_descriptors=batch_of_descriptors,
@@ -207,7 +224,7 @@ class MapElitesRepertoire(Repertoire):
         return repertoire
 
     @classmethod
-    def init_default(cls, genotype, centroids, task_extra_score):
+    def init_default(cls, genotype, centroids, task_extra_score, **kwargs):
         num_centroids, B = centroids.shape
 
         # default fitness is -inf
@@ -222,17 +239,20 @@ class MapElitesRepertoire(Repertoire):
         # default descriptor is all zeros
         default_descriptors = jnp.zeros_like(centroids)
 
-        default_niche_infos = NicheInfos(
-            discovery_step=jnp.full(num_centroids, jnp.inf),
-            discovery_from=jnp.full(num_centroids, num_centroids, dtype=jnp.uint32),
-            last_addition_step=jnp.full(num_centroids, jnp.inf),
-            last_addition_from=jnp.full(num_centroids, num_centroids, dtype=jnp.uint32)
-        )
+        default_niche_infos = pytree_repeat(NicheInfos.default(), num_centroids)
+
+        default_genotype_infos = pytree_repeat(GenotypeInfos.default(), num_centroids)
+
+        default_parent_infos = pytree_repeat(ParentData.default(), num_centroids)
 
         default_task_extra_scores = jax.tree.map(
             lambda x: jnp.zeros((num_centroids, *x.shape)),
             task_extra_score
         )
+
+        step = jnp.zeros((), dtype=jnp.uint32)
+
+        ids = jnp.arange(num_centroids, dtype=jnp.uint32)
     
         return cls(
             genotypes=default_genotypes,
@@ -240,9 +260,10 @@ class MapElitesRepertoire(Repertoire):
             descriptors=default_descriptors,
             centroids=centroids,
             task_extra_scores=default_task_extra_scores,
-            parents_infos=pytree_repeat(ParentData.default(), num_centroids),
+            parents_infos=default_parent_infos,
             niche_infos=default_niche_infos,
-            step=jnp.zeros((), dtype=jnp.uint32),
-            niche_ids=jnp.arange(num_centroids, dtype=jnp.uint32),
-            genotype_infos=GenotypeInfos(generation=jnp.full(num_centroids, 0, dtype=jnp.uint32))
+            step=step,
+            niche_ids=ids,
+            genotype_infos=default_genotype_infos,
+            **kwargs
         )
