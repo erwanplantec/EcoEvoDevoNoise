@@ -44,10 +44,10 @@ class NicheInfos(PyTreeNode):
     # ---
     @classmethod
     def default(cls):
-        return cls(discovery_step=jnp.asarray(-jnp.inf),
-                   discovery_from=jnp.asarray(jnp.iinfo(jnp.uint32).max),
-                   last_addition_step=jnp.asarray(jnp.iinfo(jnp.uint32).max),
-                   last_addition_from=jnp.asarray(jnp.iinfo(jnp.uint32).max))
+        return cls(discovery_step=jnp.asarray(jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32),
+                   discovery_from=jnp.asarray(jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32),
+                   last_addition_step=jnp.asarray(jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32),
+                   last_addition_from=jnp.asarray(jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32))
 
 class UpdateInfos(PyTreeNode):
     added: jax.Array # mask of added genotypes in current gen (N,)

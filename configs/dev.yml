@@ -15,7 +15,7 @@ task:
   fitness: "rand_lognormal"
 
 repertoire:
-  which: "stochastic_spe"
+  which: "deep_me"
   exponent: 0.01
 
 mutation: 

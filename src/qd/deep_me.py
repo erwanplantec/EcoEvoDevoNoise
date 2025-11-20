@@ -6,8 +6,17 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 from jaxtyping import PyTree
+import equinox as eqx
 
 class DeepMapElitesRepertoire(MapElitesRepertoire):
+    # ---
+    def select(self, key: jax.Array, num_samples: int, selector=None):
+        C, D = self.fitnesses.shape
+        flat_repertoire: DeepMapElitesRepertoire = jax.tree.map(lambda x: jnp.reshape(x, (-1, *x.shape[2:])), self.replace(niche_infos=None))
+        occupied = flat_repertoire.is_occupied()
+        p = occupied / occupied.sum()
+        indices = jr.choice(key, C*D, (num_samples,), p=p)
+        return jax.tree.map(lambda x: x[indices] if x.shape else x, flat_repertoire)
     # ---
     def add(self, 
             batch_of_genotypes: PyTree, 
@@ -33,7 +42,7 @@ class DeepMapElitesRepertoire(MapElitesRepertoire):
             niche_fitnesses = repertoire.fitnesses[niche_id]
             addition_condition = fitness > jnp.min(niche_fitnesses)
 
-            def _update_niche(repertoire, genotype, fitness, task_extra_score, pinfos, ginfos, niche_id):
+            def _update_niche(repertoire, genotype, fitness, descriptor, task_extra_score, pinfos, ginfos, niche_id):
                 j = jnp.argmin(repertoire.fitnesses[niche_id])
                 return repertoire.replace(fitnesses=repertoire.fitnesses.at[niche_id, j].set(fitness),
                                           descriptors=repertoire.descriptors.at[niche_id, j].set(descriptor),
@@ -56,7 +65,7 @@ class DeepMapElitesRepertoire(MapElitesRepertoire):
                      batch_of_parents_infos, genotype_infos, batch_of_indices]
         new_repertoire, added = jax.lax.scan(_update, self, solutions)
 
-        niche_is_discovered = jnp.all(jnp.isinf(self.fitnesses), axis=-1) & jnp.any(~jnp.isinf(new_repertoire.fitnesses))
+        niche_is_discovered = jnp.all(jnp.isinf(self.fitnesses), axis=-1) & jnp.any(~jnp.isinf(new_repertoire.fitnesses), axis=-1)
         updated_from = jnp.zeros_like(self.niche_ids).at[batch_of_indices].set(batch_of_parents_infos.niche_ids)
         is_updated = jnp.zeros(self.num_centroids, dtype=jnp.bool).at[batch_of_indices].set(True)
 
@@ -104,14 +113,12 @@ class DeepMapElitesRepertoire(MapElitesRepertoire):
         )
         default_extra_scores = jax.tree.map(
             lambda x: jnp.full((C, D, *x.shape), jnp.nan),
-            genotype 
+            task_extra_score
         )
-
-        default_descriptors = jnp.zeros_like(centroids)
 
         repeat_fn = lambda tree: pytree_repeat(pytree_repeat(tree, k=D), k=C)
 
-        default_niche_infos = repeat_fn(NicheInfos.default())
+        default_niche_infos = pytree_repeat(NicheInfos.default(), k=C)
 
         default_genotype_infos = repeat_fn(GenotypeInfos.default())
 
