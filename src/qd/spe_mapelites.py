@@ -250,7 +250,7 @@ class SpecialisationRepertoire(MapElitesRepertoire):
         return repertoire
         
     @classmethod
-    def init_default(cls, genotype, centroids, task_extra_score=None, alpha=0.1):
+    def init_default(cls, genotype, centroids, task_extra_score=None, alpha=0.1, **kwargs):
         num_centroids, B = centroids.shape
 
         # default fitness is -inf
@@ -299,7 +299,8 @@ class SpecialisationRepertoire(MapElitesRepertoire):
             step=jnp.zeros((), dtype=jnp.uint32),
             niche_ids=jnp.arange(num_centroids, dtype=jnp.uint32),
             genotype_infos=default_genotype_infos,
-            alpha=alpha
+            alpha=alpha,
+            **kwargs
         )
     
 

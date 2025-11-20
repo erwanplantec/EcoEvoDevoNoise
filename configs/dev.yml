@@ -15,7 +15,8 @@ task:
   fitness: "rand_lognormal"
 
 repertoire:
-  which: "greedy_me"
+  which: "stochastic_spe"
+  exponent: 0.01
 
 mutation: 
   which: "continuous"

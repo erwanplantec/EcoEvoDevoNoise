@@ -82,7 +82,7 @@ class MapElitesRepertoire(Repertoire):
     # ---
     def select(self, key: jax.Array, num_samples: int, selector=None):
         num_centroids = self.centroids.shape[0]
-        occupied = ~jnp.isinf(self.fitnesses)
+        occupied = self.is_occupied()
         p = occupied / occupied.sum()
         indices = jr.choice(key, num_centroids, (num_samples,), p=p)
         return jax.tree.map(lambda x: x[indices] if x.shape else x, self)

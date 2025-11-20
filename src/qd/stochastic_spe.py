@@ -1,4 +1,5 @@
 import jax
+from jax._src.source_info_util import current
 import jax.numpy as jnp
 import jax.random as jr
 from jaxtyping import Float, PyTree
@@ -12,6 +13,9 @@ class StoSpeUpdateInfos(SpeUpdateInfos):
     true_additions: jax.Array
 
 class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
+    # --
+    exponent: float
+    # ---
     def add(self, #type:ignore
             batch_of_genotypes: Float[PyTree, "N ..."], 
             batch_of_fitnesses: Float[jax.Array, "N K"], 
@@ -41,11 +45,12 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
 
         k1, k2, k3 = jr.split(key, 3)
         current_spe_scores = jnp.where(self.is_occupied(), self.spe_scores, -jnp.inf)
-        current_fitnesses = jnp.where(jr.bernoulli(k1, p=current_spe_scores), self.fitnesses, -jnp.inf)
+        compete_probas = jnp.pow(current_spe_scores, self.exponent)
+        current_fitnesses = jnp.where(jr.bernoulli(k1, p=compete_probas), self.fitnesses, -jnp.inf)
         current_fitnesses = current_fitnesses[batch_of_indices]
 
         addition_condition = (
-            jnp.where(jr.bernoulli(k2, p=batch_of_spe_scores), batch_of_fitnesses, -jnp.inf) > current_fitnesses
+            jnp.where(jr.bernoulli(k2, p=jnp.pow(batch_of_spe_scores, self.exponent)), batch_of_fitnesses, -jnp.inf) > current_fitnesses
         )
 
         selection_vars=jnp.stack([batch_of_fitnesses, batch_of_spe_scores, jr.uniform(k3, (N*K,))], axis=0)
@@ -79,3 +84,42 @@ class StochasticSpecialisationRepertoire(SpecialisationRepertoire):
             added_where=batch_of_indices
         )
         return new_repertoire, update_infos
+    # ---
+    @classmethod
+    def init(cls, 
+             batch_of_genotypes, 
+             batch_of_fitnesses, 
+             batch_of_descriptors, 
+             centroids, 
+             batch_of_task_extra_scores, 
+             key, 
+             exponent=0.1,
+             **kwargs):
+        return super().init(batch_of_genotypes=batch_of_genotypes, 
+                            batch_of_fitnesses=batch_of_fitnesses, 
+                            batch_of_descriptors=batch_of_descriptors, 
+                            centroids=centroids, 
+                            batch_of_task_extra_scores=batch_of_task_extra_scores, 
+                            exponent=exponent,
+                            key=key, 
+                            **kwargs)
+
+
+
+if __name__ == '__main__':
+    N, K, B = 16, 4, 2
+    bog = jnp.zeros((N,1))
+    bof = jnp.zeros((N, K))
+    bod = jnp.zeros((N, K, B))
+    centroids = jnp.mgrid[:16,:16].reshape(2,-1).T
+    rep = StochasticSpecialisationRepertoire.init(bog, bof, bod, centroids, {}, jr.key(1), exponent=0.2)
+    print(type(rep))
+    print(rep.exponent)
+
+
+
+
+
+
+
+
