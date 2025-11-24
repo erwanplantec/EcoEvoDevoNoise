@@ -200,12 +200,12 @@ def plot_2d_map_elites_repertoire(
         )
 
     # aesthetic
-    ax.set_xlabel("Descriptor Dimension 1")
-    ax.set_ylabel("Descriptor Dimension 2")
-    divider = make_axes_locatable(ax)
-    cax = divider.append_axes("right", size="5%", pad=0.05)
-    cbar = plt.colorbar(mpl.cm.ScalarMappable(norm=norm, cmap=my_cmap), cax=cax)
-    cbar.ax.tick_params(labelsize=font_size)
+    # ax.set_xlabel("Descriptor Dimension 1")
+    # ax.set_ylabel("Descriptor Dimension 2")
+    # divider = make_axes_locatable(ax)
+    # cax = divider.append_axes("right", size="5%", pad=0.05)
+    # cbar = plt.colorbar(mpl.cm.ScalarMappable(norm=norm, cmap=my_cmap), cax=cax)
+    # cbar.ax.tick_params(labelsize=font_size)
 
     ax.set_title("MAP-Elites Grid")
     ax.set_aspect("equal")
@@ -213,7 +213,7 @@ def plot_2d_map_elites_repertoire(
     return fig, ax
 
 
-def plot_repertoire(repertoire: MapElitesRepertoire, ax=None, color_attr="fitnesses"):
+def plot_repertoire(repertoire: MapElitesRepertoire, ax=None, color_attr="fitnesses", **kwargs):
 
     if ax is None:
         fig, ax = plt.subplots()
@@ -221,7 +221,7 @@ def plot_repertoire(repertoire: MapElitesRepertoire, ax=None, color_attr="fitnes
     color: jax.Array = getattr(repertoire, color_attr)
     if color.ndim>1:
         color = color.max(-1)
-    plot_2d_map_elites_repertoire(repertoire.centroids, color, 0.0, 1.0, repertoire.centroids, ax=ax) #type:ignore
+    plot_2d_map_elites_repertoire(repertoire.centroids, color, 0.0, 1.0, repertoire.centroids, ax=ax, **kwargs) #type:ignore
 
 
 def plot_mome_repertoire(repertoire, ax=None):

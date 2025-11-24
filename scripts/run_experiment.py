@@ -1,5 +1,6 @@
 from typing import Callable
 from jax.flatten_util import ravel_pytree
+from pydantic_core.core_schema import IsInstanceSchema
 from qdax.core.emitters.emitter import Repertoire
 import wandb
 from wandb.util import generate_id
@@ -14,6 +15,7 @@ import os
 import datetime
 from functools import partial
 import pandas as pd
+import shutil
 
 from src.qd import REPERTOIRES, MUTATIONS, METRICS, INTERVENTIONS, compute_cvt_centroids
 from src.qd.train import TrainState, make_train_fn
@@ -79,9 +81,16 @@ def make_evaluation_fn(cfg, task):
 
         spe_scores = jax.vmap(partial(compute_specialisation, decay_rate=cfg["repertoire"].get("alpha", 0.1)))(descriptors)
 
+        dists_to_descriptor = jnp.linalg.norm(sample.descriptors[:,None] - descriptors, axis=-1)
+
+        # TODO: compute econditional distance statistics based in specialisation scores
+
         evaluation_metrics = {
             "specialisation (avg)": jnp.mean(spe_scores),
-            "fitness (avg)": jnp.mean(fitnesses)
+            "fitness (avg)": jnp.mean(fitnesses),
+            "min_dist_to_descriptor (avg)": jnp.mean(jnp.min(dists_to_descriptor, axis=-1)),
+            "max_dist_to_descriptor (avg)": jnp.mean(jnp.max(dists_to_descriptor, axis=-1)),
+            "avg_dist_to_descriptor (avg)": jnp.mean(dists_to_descriptor)
         }
 
         return evaluation_metrics
@@ -147,7 +156,7 @@ def run(cfg: dict,
             assert group is not None
             subfolder = group
         else:
-            subfolder = datetime.datetime.now().strftime('%d_%m_%y-%H:%M:%S')
+            subfolder = datetime.datetime.now().strftime('%d_%m_%y-%H_%M_%S')
         group_ckpt_folder = f"ckpts/{subfolder}"
     else:
         group_ckpt_folder=None
@@ -233,6 +242,10 @@ def run(cfg: dict,
                 os.system("uv run python -m wandb sync --clean-force --clean-old-hours 0")
             except:
                 pass
+    if ckpting:
+        assert isinstance(group_ckpt_folder, str)
+        shutil.make_archive(base_name=group_ckpt_folder, format="zip", root_dir=group_ckpt_folder)
+        shutil.rmtree(group_ckpt_folder)
 
 if __name__ == '__main__':
     import argparse

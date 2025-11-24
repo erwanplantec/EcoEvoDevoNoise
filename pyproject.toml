@@ -22,6 +22,11 @@ data = [
     "pandas>=2.3.3",
 ]
 plotting = [
+    "celluloid>=0.2.0",
+    "ipython>=9.7.0",
     "matplotlib>=3.10.7",
     "seaborn>=0.13.2",
+]
+notebooks = [
+    "ipykernel>=7.1.0",
 ]
