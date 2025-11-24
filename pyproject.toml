@@ -10,7 +10,6 @@ dependencies = [
     "jax>=0.5.3 ; sys_platform == 'darwin'",
     "jax[cuda]>=0.5.3 ; sys_platform != 'darwin'",
     "kheperax>=0.2.0",
-    "matplotlib>=3.10.7",
     "qdax>=0.5.0",
     "wandb>=0.22.2",
 ]
@@ -21,4 +20,8 @@ log = [
 ]
 data = [
     "pandas>=2.3.3",
+]
+plotting = [
+    "matplotlib>=3.10.7",
+    "seaborn>=0.13.2",
 ]

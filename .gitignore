@@ -6,6 +6,7 @@ __pycache__/
 wandb/
 ckpts/
 configs/
+ntbks/
 
 # C extensions
 *.so
