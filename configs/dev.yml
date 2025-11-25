@@ -15,7 +15,7 @@ task:
   fitness: "rand_lognormal"
 
 repertoire:
-  which: "deep_me"
+  which: "stochastic_spe"
   exponent: 0.01
 
 mutation: 
@@ -26,4 +26,12 @@ mutation:
 evaluation:
   sample_size: 64
   K: 8
+
+intervention:
+  which: "viability"
+  nb_zones: 16
+  zone_width: 0.2
+  move_frequency: 16
+
+
 

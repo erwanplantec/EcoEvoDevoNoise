@@ -32,6 +32,7 @@ class ViabilityIntervention(Intervention):
         time_elapsed = prms.time_since_move
         new_prms = jax.lax.cond(time_elapsed>self.move_frequency,
                                 lambda prms: prms.replace(zone_id=(prms.zone_id+1)%len(self.centers), 
-                                                          time_since_move=0),
-                                lambda prms: prms.replace(time_since_move=prms.time_since_move+1))
+                                                          time_since_move=jnp.zeros((), dtype=jnp.uint16)),
+                                lambda prms: prms.replace(time_since_move=prms.time_since_move+1),
+                                prms)
         return new_prms
