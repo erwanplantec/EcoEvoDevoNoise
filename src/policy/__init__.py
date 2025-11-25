@@ -1,7 +1,7 @@
 import equinox as eqx
 from .policy import Policy
 from .rand import RANDPolicy
-from .hypernetwork import HyperNetworkPolicy
+from .hypernetwork import HyperNetworkPolicy, PlasticHyperNetworkPolicy
 from .direct import DirectCTRNNPolicy
 
 def make_prms_to_policy_fn(policy: Policy):
@@ -12,4 +12,5 @@ POLICIES = {
 	"rand": RANDPolicy,
 	"direct": DirectCTRNNPolicy,
 	"hypernet": HyperNetworkPolicy,
+	"plastic_hypernet": PlasticHyperNetworkPolicy
 }

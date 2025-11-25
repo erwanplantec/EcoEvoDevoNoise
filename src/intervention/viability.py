@@ -8,8 +8,8 @@ import jax.random as jr
 
 class ViabilityInterventionPrms(PyTreeNode):
     zone_id: jax.Array
-    center: jax.Array
     time_since_move: jax.Array
+    env_state: jax.Array
 
 class ViabilityIntervention(Intervention):
     # ---
@@ -29,7 +29,7 @@ class ViabilityIntervention(Intervention):
     def init(self, key: jax.Array):
         return ViabilityInterventionPrms(zone_id=jnp.zeros((), dtype=jnp.uint16), 
                                          time_since_move=jnp.zeros((), dtype=jnp.uint16),
-                                         center=self.centers[0])
+                                         env_state=self.centers[0][None])
     # ---
     def _update_prms(self, prms: ViabilityInterventionPrms):
         time_elapsed = prms.time_since_move
@@ -38,4 +38,5 @@ class ViabilityIntervention(Intervention):
                                                           time_since_move=jnp.zeros((), dtype=jnp.uint16)),
                                 lambda prms: prms.replace(time_since_move=prms.time_since_move+1),
                                 prms)
+        new_prms = new_prms.replace(env_state=self.centers[new_prms.zone_id][None])
         return new_prms
