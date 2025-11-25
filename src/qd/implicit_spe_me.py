@@ -15,6 +15,7 @@ from jaxtyping import PyTree
 class ImplicitSpecialisationMapElites(MapElitesRepertoire):
     # ---
     exponent: float
+    fitness: str
     # ---
     def add(self, 
             batch_of_genotypes: PyTree, 
@@ -39,8 +40,12 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
 
         key, key_fit = jr.split(key)
         
-        sigmas = jnp.pow(specialisation_scores, self.exponent)
-        batch_of_fitnesses = jr.lognormal(key_fit, sigma=sigmas)
+        if self.fitness=="lognormal":
+            sigmas = jnp.pow(specialisation_scores, self.exponent)
+            batch_of_fitnesses = jr.lognormal(key_fit, sigma=sigmas)
+        elif self.fitness=="normal":
+            means = jnp.pow(specialisation_scores, self.exponent)
+            batch_of_fitnesses = jr.normal(key_fit)*0.1 + means
         
         new_me_repertoire, update_infos = super().add(batch_of_genotypes=batch_of_genotypes,
                                                       batch_of_fitnesses=batch_of_fitnesses,
@@ -67,7 +72,9 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
              centroids, 
              batch_of_task_extra_scores, 
              key,
-             exponent: float=1.0):
+             exponent: float=1.0,
+             fitness: str="lognormal",
+             **kwargs):
 
         task_extra_scores = {} if batch_of_task_extra_scores is None else batch_of_task_extra_scores
         N, *_, B = batch_of_descriptors.shape
@@ -90,7 +97,9 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
                      genotype, 
                      centroids, 
                      task_extra_score,
-                     exponent: float=1.0):
+                     exponent: float=1.0,
+                     fitness: str="lognormal",
+                     **kwargs):
         num_centroids, B = centroids.shape
 
         # default fitness is -inf
@@ -128,7 +137,8 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
             step=jnp.zeros((), dtype=jnp.uint32),
             niche_ids=jnp.arange(num_centroids, dtype=jnp.uint32),
             genotype_infos=GenotypeInfos(generation=jnp.full(num_centroids, 0, dtype=jnp.uint32)),
-            exponent=exponent
+            exponent=exponent,
+            fitness=fitness
         )
 
 
