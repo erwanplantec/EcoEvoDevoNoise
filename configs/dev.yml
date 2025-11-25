@@ -10,7 +10,7 @@ policy:
 
 task: 
   which: "kpx"
-  map: "snake"
+  map: "empty"
   interface: "direct"
   fitness: "rand_lognormal"
 

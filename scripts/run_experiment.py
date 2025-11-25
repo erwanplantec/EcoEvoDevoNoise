@@ -17,7 +17,8 @@ from functools import partial
 import pandas as pd
 import shutil
 
-from src.qd import REPERTOIRES, MUTATIONS, METRICS, INTERVENTIONS, compute_cvt_centroids
+from src.qd import REPERTOIRES, MUTATIONS, METRICS, compute_cvt_centroids
+from src.intervention import INTERVENTIONS
 from src.qd.train import TrainState, make_train_fn
 from src.qd.spe_mapelites import compute_specialisation, get_cells_indices
 from src.policy import POLICIES

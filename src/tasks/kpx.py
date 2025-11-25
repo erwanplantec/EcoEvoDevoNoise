@@ -9,8 +9,16 @@ import equinox as eqx
 from kheperax.tasks.main import KheperaxTask, KheperaxConfig
 from kheperax.tasks.target import TargetKheperaxTask, TargetKheperaxConfig
 from kheperax.tasks.quad import make_quad_config
+from kheperax.envs.maze_maps import register_target_maze
+from kheperax.simu.geoms import Pos, Segment
 from flax.struct import PyTreeNode
 
+register_target_maze(
+     name = "empty",
+     segments = [Segment(Pos(.0,.0), Pos(1.0, .0))],
+     target_pos = (0.9,0.9),
+     target_radius = 0.05
+ )
 
 class KheperaxInterfaceState(PyTreeNode):
     #-------------------------------------------------------------------
@@ -114,17 +122,23 @@ class KheperaxQDTask(Task):
             env_cls = KheperaxTask
 
         kpx_cfg = cfg_cls.get_default_for_map(map)
+        
         if lasers_topo=="around":
             laser_angles = jnp.linspace(-jnp.pi, jnp.pi, nb_lasers)
         elif lasers_topo=="front":
             laser_angles = jnp.linspace(-jnp.pi/2, jnp.pi/2, nb_lasers)
         else:
             raise ValueError(f"no such topo for lasers: {lasers_topo}")
+        
         robot = kpx_cfg.robot.replace(laser_angles=laser_angles)
+        
         kpx_cfg.robot = robot
+        
         if make_quad:
             kpx_cfg = make_quad_config(kpx_cfg)
+        
         self.env = env_cls(kpx_cfg) #type:ignore
+        
         if interface=="se":
             self.interface = KheperaxInterfaceSE(laser_angles=laser_angles,
                                                  max_neuron_force=max_neuron_force)

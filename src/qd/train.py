@@ -11,6 +11,7 @@ from .mutation import MutationFunction
 from ..policy import Policy
 from ..log import Logger
 from .mapelites import MapElitesRepertoire
+from ..intervention import Intervention
 
 type RNGKey=jax.Array
 type Genotype=PyTree
@@ -20,6 +21,7 @@ class TrainState(PyTreeNode):
     repertoire: MapElitesRepertoire
     steps: int
     key: jax.Array
+    intervention_prms: PyTree|None
 
 def make_train_fn(repertoire_cls: type[MapElitesRepertoire], 
                   mutation_fn: MutationFunction, 
@@ -32,7 +34,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                   *,
                   metrics_fn: Callable|None=None,
                   evaluation_fn: Callable|None=None,
-                  intervention_fn: Callable|None=None,
+                  intervention_fn: Intervention|None=None,
                   nb_devices: int|None=None,
                   nb_init_genotypes: int|None=None,
                   mutation_fn_is_batched: bool=False,
@@ -118,7 +120,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
 
     def _train(key):
 
-        key_init, key_eval, key_train, key_rep = jr.split(key, 4)
+        key_init, key_eval, key_train, key_int, key_rep = jr.split(key, 5)
         init_genotypes = jax.vmap(lambda key: eqx.filter(policy_fctry(key), eqx.is_array))(jr.split(key_init, nb_init_genotypes))
         fitnesses, descriptors, task_extra_scores = batched_eval_fn(init_genotypes, jr.split(key_eval, nb_init_genotypes))
         N, K, B = descriptors.shape
@@ -130,9 +132,12 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                                               centroids=centroids,
                                               key=key_rep,
                                               **repertoire_kwargs)
+
+        intervention_prms = intervention_fn.init(key_int) if intervention_fn is not None else None
+
         assert isinstance(init_repertoire, repertoire_cls)
 
-        init_state = TrainState(repertoire=init_repertoire, steps=0, key=key_train) 
+        init_state = TrainState(repertoire=init_repertoire, steps=0, key=key_train, intervention_prms=intervention_prms) 
         
         results = jax.lax.scan(_train_step, init_state, jnp.arange(train_steps))
 
