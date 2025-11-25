@@ -30,7 +30,7 @@ class Policy(eqx.Module,ABC):
         raise NotImplementedError()
 	#-------------------------------------------------------------------
     @abstractmethod
-    def init(self, key: jax.Array)->PolicyState:
+    def init(self, key: jax.Array, outer_infos: PyTree)->PolicyState:
         raise NotImplementedError()
 	#-------------------------------------------------------------------
 

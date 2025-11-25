@@ -41,7 +41,7 @@ class HyperNetworkPolicy(CTRNNPolicy):
         self.tau = jr.uniform(k8, (32,), minval=0.01, maxval=1.0)
         self.bias = jr.normal(k9, (32,))
     # ---
-    def init(self, key: jax.Array) -> PolicyState:
+    def init(self, key: jax.Array, outer_infos: PyTree) -> PolicyState:
         z = jr.normal(key, (self.latent_dims,))*self.sigma
         w = self.network(z)[0,...]
         tau = jnp.clip(self.tau, 0.01, jnp.inf)
@@ -49,7 +49,13 @@ class HyperNetworkPolicy(CTRNNPolicy):
         return CTRNN(v=jnp.zeros_like(tau), W=w, b=self.bias, mask=jnp.ones(tau.shape, dtype=bool), tau=tau, gain=gain)
     # ---
 
-if __name__ == "__main__":
-    hnet = HyperNetworkPolicy(key=jr.key(0))
-    net = hnet.init(jr.key(0))
-    print(net.W.shape)
+class PlasticHyperNetworkPolicy(HyperNetworkPolicy):
+    # ---
+    def init(self, key: jax.Array, outer_infos: PyTree) -> PolicyState:
+        e = outer_infos.env_state
+        z = (jr.normal(key, (self.latent_dims,))*self.sigma).at[:len(e)].add(e)
+        w = self.network(z)[0,...]
+        tau = jnp.clip(self.tau, 0.01, jnp.inf)
+        gain = jnp.ones_like(tau)
+        return CTRNN(v=jnp.zeros_like(tau), W=w, b=self.bias, mask=jnp.ones(tau.shape, dtype=bool), tau=tau, gain=gain)
+    # ---

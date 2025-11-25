@@ -4,6 +4,8 @@ from typing import Callable
 import jax
 from jaxtyping import PyTree
 
+from ..policy import Policy
+
 type Obs=PyTree
 type Input=PyTree
 type NetworkState=PyTree
@@ -28,15 +30,14 @@ class Interface(ABC):
 
 
 class Task(ABC):
-    #-------------------------------------------------------------------
-    def __init__(self, prms_to_policy: Callable) -> None:
+    # ---
+    def __init__(self, prms_to_policy: Callable[[PyTree], Policy]) -> None:
         self.prms_to_policy = prms_to_policy
-    #-------------------------------------------------------------------
-    def __call__(self, policy_prms, key):
-        return self.eval(policy_prms, key)
-    #-------------------------------------------------------------------
+    # ---
     @abstractmethod
-    def eval(self, policy_prms: PyTree, key: jax.Array)->tuple[jax.Array, jax.Array, PyTree|None]:
+    def eval(self, policy_prms: PyTree, key: jax.Array, outer_infos: PyTree)->tuple[jax.Array, jax.Array, PyTree|None]:
         raise NotImplementedError
+    # ---
+
 
 

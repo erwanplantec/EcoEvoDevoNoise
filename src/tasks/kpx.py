@@ -146,10 +146,10 @@ class KheperaxQDTask(Task):
             self.interface = KheperaxDirectInterface(nb_lasers=nb_lasers)
 
     #-------------------------------------------------------------------
-    def eval(self, policy_prms: PyTree, key: jax.Array):
+    def eval(self, policy_prms: PyTree, key: jax.Array, outer_infos: PyTree|None=None):
         
         key_rollout, key_aux = jr.split(key)
-        final_state, infos, trace = self.rollout(policy_prms, key_rollout)
+        final_state, infos, trace = self.rollout(policy_prms, key_rollout, outer_infos)
         if self.fitness=="energy":
             fitness = infos["cum_rewards"]
         elif self.fitness=="target":
@@ -173,13 +173,13 @@ class KheperaxQDTask(Task):
 
         return fitness, descriptor, {}
     #-------------------------------------------------------------------
-    def rollout(self, policy_prms, key):
+    def rollout(self, policy_prms: PyTree, key: jax.Array, outer_infos: PyTree):
         with_trace = False
 
         policy = self.prms_to_policy(policy_prms)
         
         key_rollout, key_init_policy, key_init_env, key_init_interface = jr.split(key, 4)
-        policy_state = policy.init(key_init_policy)
+        policy_state = policy.init(key_init_policy, outer_infos)
         env_state = self.env.reset(key_init_env)
         interface_state = self.interface.init(policy_state, key_init_interface)
         

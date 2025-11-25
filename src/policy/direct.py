@@ -1,5 +1,6 @@
 import jax
 import jax.numpy as jnp
+from jaxtyping import PyTree
 
 from .policy import CTRNNPolicy, CTRNN
 
@@ -17,7 +18,7 @@ class DirectCTRNNPolicy(CTRNNPolicy):
         self.tau = jnp.zeros(nb_neurons)
         self.b = jnp.zeros(nb_neurons)
     #-------------------------------------------------------------------
-    def init(self, key: jax.Array) -> PolicyState:
+    def init(self, key: jax.Array, outer_infos: PyTree) -> PolicyState:
         gain = jnp.ones_like(self.b)
         return CTRNN(v=jnp.zeros_like(self.tau), W=self.W, tau=self.tau, 
                      b=self.b, gain=gain, mask=jnp.ones(self.b.shape, dtype=bool))

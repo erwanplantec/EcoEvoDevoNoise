@@ -6,12 +6,14 @@ from jax.sharding import PartitionSpec, NamedSharding
 from flax.struct import PyTreeNode
 from typing import Callable
 from jaxtyping import Float, PyTree
+from functools import partial
 
 from .mutation import MutationFunction
-from ..policy import Policy
-from ..log import Logger
 from .mapelites import MapElitesRepertoire
 from ..intervention import Intervention
+from ..tasks.core import Task
+from ..policy import Policy
+from ..log import Logger
 
 type RNGKey=jax.Array
 type Genotype=PyTree
@@ -25,7 +27,7 @@ class TrainState(PyTreeNode):
 
 def make_train_fn(repertoire_cls: type[MapElitesRepertoire], 
                   mutation_fn: MutationFunction, 
-                  eval_fn: Callable[[Genotype,RNGKey], tuple[Float,Float,PyTree]], 
+                  task: Task, 
                   policy_fctry: Callable[[RNGKey], Policy],
                   N: int,
                   K: int,
@@ -47,13 +49,13 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
     make training function
     """
     if K>0:
-        @jax.vmap
-        def batched_eval_fn(genotype, key):
-            return jax.vmap(eval_fn, in_axes=(None,0))(genotype, jr.split(key, K))
+        @partial(jax.vmap, in_axes=(0, 0, None))
+        def batched_eval_fn(genotype, key, infos):
+            return jax.vmap(task.eval, in_axes=(None,0,None))(genotype, jr.split(key, K), infos)
     else:
-        @jax.vmap
-        def batched_eval_fn(genotype, key):
-            return eval_fn(genotype, key)
+        @partial(jax.vmap, in_axes=(0, 0, None))
+        def batched_eval_fn(genotype, key, infos):
+            return task.eval(genotype, key, infos)
 
     nb_devices = nb_devices if nb_devices is not None else jax.device_count()
     assert N%nb_devices==0
@@ -62,7 +64,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
     sharding = NamedSharding(device_mesh, partition)
     batched_eval_fn = jax.jit(
         batched_eval_fn,
-        in_shardings=sharding, 
+        in_shardings=(sharding, sharding, None),
         out_shardings=sharding
     )
     mutation_fn = jax.vmap(mutation_fn) if not mutation_fn_is_batched else mutation_fn
@@ -76,7 +78,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         repertoire_sample: MapElitesRepertoire = state.repertoire.select(key_sample, N)
         parents_infos = repertoire_cls.extract_parents_data(repertoire_sample)
         genotypes = mutation_fn(repertoire_sample.genotypes, jr.split(key_mut,N))
-        fitnesses, descriptors, task_extra_scores = batched_eval_fn(genotypes, jr.split(key_task,N))
+        fitnesses, descriptors, task_extra_scores = batched_eval_fn(genotypes, jr.split(key_task,N), state.intervention_prms)
         repertoire, repertoire_infos = state.repertoire.add(batch_of_genotypes=genotypes, 
                                                             batch_of_fitnesses=fitnesses, 
                                                             batch_of_descriptors=descriptors,
@@ -119,10 +121,11 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
     nb_init_genotypes = N if nb_init_genotypes is None else nb_init_genotypes
 
     def _train(key):
-
+        """main training loop"""
         key_init, key_eval, key_train, key_int, key_rep = jr.split(key, 5)
         init_genotypes = jax.vmap(lambda key: eqx.filter(policy_fctry(key), eqx.is_array))(jr.split(key_init, nb_init_genotypes))
-        fitnesses, descriptors, task_extra_scores = batched_eval_fn(init_genotypes, jr.split(key_eval, nb_init_genotypes))
+        intervention_prms = intervention_fn.init(key_int) if intervention_fn is not None else None
+        fitnesses, descriptors, task_extra_scores = batched_eval_fn(init_genotypes, jr.split(key_eval, nb_init_genotypes), intervention_prms)
         N, K, B = descriptors.shape
 
         init_repertoire = repertoire_cls.init(batch_of_genotypes=init_genotypes, 
@@ -133,7 +136,6 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                                               key=key_rep,
                                               **repertoire_kwargs)
 
-        intervention_prms = intervention_fn.init(key_int) if intervention_fn is not None else None
 
         assert isinstance(init_repertoire, repertoire_cls)
 

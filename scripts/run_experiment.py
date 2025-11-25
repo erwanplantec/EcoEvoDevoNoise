@@ -60,7 +60,7 @@ def make_task(cfg, policy)->Task:
     task = task_cls(prms_to_policy, **get_kwargs(cfg["task"]))
     return task
 
-def make_evaluation_fn(cfg, task):
+def make_evaluation_fn(cfg, task: Task):
     """"""
     sample_size = cfg["evaluation"].get("sample_size")
     #sample_frequency = cfg["evaluation"].get("sample_frequency")
@@ -70,15 +70,15 @@ def make_evaluation_fn(cfg, task):
     
     K = cfg["evaluation"].get("K", cfg["K"])
     
-    @jax.vmap
-    def batched_eval_fn(genotype, key):
-        return jax.vmap(task, in_axes=(None,0))(genotype, jr.split(key, K))
+    @partial(jax.vmap, in_axes=(0, 0, None))
+    def batched_eval_fn(genotype, key, outer_infos):
+        return jax.vmap(task.eval, in_axes=(None,0, None))(genotype, jr.split(key, K), outer_infos)
     
     def _evaluation_fn(state: TrainState, key: jax.Array):
         
         key_select, key_eval = jr.split(key, 2)
         sample = state.repertoire.select(key_select, sample_size)
-        fitnesses, descriptors, _ = batched_eval_fn(sample.genotypes, jr.split(key_eval, sample_size))
+        fitnesses, descriptors, _ = batched_eval_fn(sample.genotypes, jr.split(key_eval, sample_size), state.intervention_prms)
 
         spe_scores = jax.vmap(partial(compute_specialisation, decay_rate=cfg["repertoire"].get("alpha", 0.1)))(descriptors)
 
