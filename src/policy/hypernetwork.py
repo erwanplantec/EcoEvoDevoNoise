@@ -51,9 +51,17 @@ class HyperNetworkPolicy(CTRNNPolicy):
 
 class PlasticHyperNetworkPolicy(HyperNetworkPolicy):
     # ---
+    W: nn.Linear
+    # ---
+    def __init__(self, env_dims: int=1, latent_dims: int = 16, dt: float = 0.1, T: float = 1, sigma: float = 1, sigma_is_parameter: bool = False, *, key: jax.Array):
+        k1, k2 = jr.split(key)
+        super().__init__(latent_dims, dt, T, sigma, sigma_is_parameter, key=k1)
+        self.W = nn.Linear(env_dims, latent_dims*2, key=k2)
+    # ---
     def init(self, key: jax.Array, outer_infos: PyTree) -> PolicyState:
         e = outer_infos.env_state
-        z = (jr.normal(key, (self.latent_dims,))*self.sigma).at[:len(e)].add(e)
+        z_mean, z_logsigma = jnp.split(self.W(e), 2, axis=-1)
+        z = jr.normal(key, z_mean.shape) * jnp.exp(z_logsigma) + z_mean
         w = self.network(z)[0,...]
         tau = jnp.clip(self.tau, 0.01, jnp.inf)
         gain = jnp.ones_like(tau)

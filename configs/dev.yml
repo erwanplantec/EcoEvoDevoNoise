@@ -6,7 +6,8 @@ nb_init_genotypes: 16
 
 policy:
   which: "plastic_hypernet"
-  latent_dims: 1
+  env_dims: 1
+  latent_dims: 8
   sigma: 0.03
 
 task: 
