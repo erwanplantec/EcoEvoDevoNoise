@@ -13,10 +13,11 @@ class ViabilityInterventionPrms(PyTreeNode):
 
 class ViabilityIntervention(Intervention):
     # ---
-    def __init__(self, nb_zones: int=16, zone_width: float=0.1, move_frequency: int=100) -> None:
-        self.centers = jnp.linspace(0.0+(zone_width/2), 1.0-(zone_width/2), nb_zones)
+    def __init__(self, nb_zones: int=16, zone_width: float=0.1, move_frequency: int=100, zero_state: bool=False) -> None:
+        self.centers = jnp.linspace(zone_width/2, 1.0-(zone_width/2), nb_zones)
         self.half_zone_width = zone_width/2
         self.move_frequency = move_frequency
+        self.zero_state = zero_state
     # ---
     def __call__(self, state: TrainState, key: jax.Array) -> TrainState:
         repertoire = state.repertoire
@@ -29,7 +30,7 @@ class ViabilityIntervention(Intervention):
     def init(self, key: jax.Array):
         return ViabilityInterventionPrms(zone_id=jnp.zeros((), dtype=jnp.uint16), 
                                          time_since_move=jnp.zeros((), dtype=jnp.uint16),
-                                         env_state=self.centers[0][None]*2-1)
+                                         env_state=self._get_state(self.centers[0]))
     # ---
     def _update_prms(self, prms: ViabilityInterventionPrms):
         time_elapsed = prms.time_since_move
@@ -38,5 +39,16 @@ class ViabilityIntervention(Intervention):
                                                           time_since_move=jnp.zeros((), dtype=jnp.uint16)),
                                 lambda prms: prms.replace(time_since_move=prms.time_since_move+1),
                                 prms)
-        new_prms = new_prms.replace(env_state=self.centers[new_prms.zone_id][None]*2-1)
+        new_prms = new_prms.replace(env_state=self._get_state(self.centers[new_prms.zone_id]))
         return new_prms
+    # ---
+    def _get_state(self, x):
+        if self.zero_state:
+            return jnp.zeros((1,))
+        else:
+            e = x * 2.0 + 1.0
+            if e.ndim==0:
+                e = e[None]
+            return e
+
+
