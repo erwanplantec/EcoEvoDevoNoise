@@ -34,6 +34,7 @@ intervention:
   nb_zones: 16
   zone_width: 0.2
   move_frequency: 16
+  state_mode: "random"
 
 
 
