@@ -15,3 +15,6 @@ class Intervention(ABC):
     def init(self, key):
         raise NotImplementedError
     # ---
+    @abstractmethod
+    def sample_state(self, key: jax.Array, shape=()):
+        raise NotImplementedError

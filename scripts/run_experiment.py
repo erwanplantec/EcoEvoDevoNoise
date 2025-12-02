@@ -1,7 +1,4 @@
-from typing import Callable
 from jax.flatten_util import ravel_pytree
-from pydantic_core.core_schema import IsInstanceSchema
-from qdax.core.emitters.emitter import Repertoire
 import wandb
 from wandb.util import generate_id
 import yaml
@@ -18,7 +15,7 @@ import pandas as pd
 import shutil
 
 from src.qd import REPERTOIRES, MUTATIONS, METRICS, compute_cvt_centroids
-from src.intervention import INTERVENTIONS
+from src.intervention import INTERVENTIONS, Intervention
 from src.qd.train import TrainState, make_train_fn
 from src.qd.spe_mapelites import compute_specialisation, get_cells_indices
 from src.policy import POLICIES
@@ -60,10 +57,9 @@ def make_task(cfg, policy)->Task:
     task = task_cls(prms_to_policy, **get_kwargs(cfg["task"]))
     return task
 
-def make_evaluation_fn(cfg, task: Task):
+def make_evaluation_fn(cfg, task: Task, intervention: Intervention|None):
     """"""
     sample_size = cfg["evaluation"].get("sample_size")
-    #sample_frequency = cfg["evaluation"].get("sample_frequency")
     
     if not sample_size :
         return lambda *args, **kwargs: {}
@@ -76,7 +72,7 @@ def make_evaluation_fn(cfg, task: Task):
     
     def _evaluation_fn(state: TrainState, key: jax.Array):
         
-        key_select, key_eval = jr.split(key, 2)
+        key_select, key_eval, key_int = jr.split(key, 3)
         sample = state.repertoire.select(key_select, sample_size)
         fitnesses, descriptors, _ = batched_eval_fn(sample.genotypes, jr.split(key_eval, sample_size), state.intervention_prms)
 
@@ -84,7 +80,7 @@ def make_evaluation_fn(cfg, task: Task):
 
         dists_to_descriptor = jnp.linalg.norm(sample.descriptors[:,None] - descriptors, axis=-1)
 
-        # TODO: compute econditional distance statistics based in specialisation scores
+        # TODO: compute conditional distance statistics based in specialisation scores
 
         evaluation_metrics = {
             "specialisation (avg)": jnp.mean(spe_scores),
@@ -94,11 +90,15 @@ def make_evaluation_fn(cfg, task: Task):
             "avg_dist_to_descriptor (avg)": jnp.mean(dists_to_descriptor)
         }
 
+        if intervention is not None:
+
+            pass
+
         return evaluation_metrics
 
     return _evaluation_fn
 
-def make_intervention_fn(cfg):
+def make_intervention_fn(cfg)->Intervention|None:
     intervention_cfg = cfg.get("intervention", None)
     if intervention_cfg is None:
         return None
@@ -140,9 +140,9 @@ def run(cfg: dict,
 
     metrics_fn = METRICS[cfg["repertoire"]["which"]]
 
-    evaluation_fn = make_evaluation_fn(cfg, task)
-
     intervention_fn = make_intervention_fn(cfg)
+
+    evaluation_fn = make_evaluation_fn(cfg, task, intervention_fn)
 
     KEY = jr.key(random_seed)
     keys = jr.split(KEY, nb_seeds)
