@@ -9,6 +9,8 @@ from flax.struct import PyTreeNode
 from jax.flatten_util import ravel_pytree
 from typing import Callable, Tuple
 
+from jaxtyping import PyTree
+
 from .policy import CTRNN, SECTRNN, CTRNNPolicy, Policy
 
 class DevelopmentalModel(eqx.Module, ABC):
@@ -341,6 +343,6 @@ class RANDPolicy(CTRNNPolicy):
         super().__init__(dt, T, activation_fn)
         self.rand = RAND(**rand_kwargs, key=key)
     # ---
-    def init(self, key: jax.Array) -> CTRNNState:
+    def init(self, key: jax.Array, outer_infos: PyTree) -> CTRNNState:
         return self.rand.grow_network(key)
     # ---
