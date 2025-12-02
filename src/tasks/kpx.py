@@ -103,7 +103,7 @@ class KheperaxQDTask(Task):
     def __init__(self, prms_to_policy: Callable, interface: str="se", fitness: str="energy",
                  map: str="standard", descriptor: str="xy", max_steps: int=500,
                  nb_lasers: int=16, lasers_topo: str="around", max_neuron_force: float=1.0,
-                 make_quad: bool=False, max_x: float=1.0, max_y: float=1.0) -> None:
+                 make_quad: bool=False, max_x: float=1.0, max_y: float=1.0, action_noise: float=0.0) -> None:
 
         assert descriptor in ["xy",]
         assert interface in ["se", "direct"]
@@ -123,6 +123,7 @@ class KheperaxQDTask(Task):
             env_cls = KheperaxTask
 
         kpx_cfg = cfg_cls.get_default_for_map(map)
+        kpx_cfg.std_noise_wheel_velocities = action_noise
         
         if lasers_topo=="around":
             laser_angles = jnp.linspace(-jnp.pi, jnp.pi, nb_lasers)

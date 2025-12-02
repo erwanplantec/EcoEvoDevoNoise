@@ -5,8 +5,7 @@ nb_centroids: 512
 nb_init_genotypes: 16
 
 policy:
-  which: "plastic_hypernet"
-  env_dims: 1
+  which: "hypernet"
   latent_dims: 8
   sigma: 0.03
 
@@ -15,6 +14,7 @@ task:
   map: "empty"
   interface: "direct"
   fitness: "rand_lognormal"
+  action_noise: 0.1
 
 repertoire:
   which: "stochastic_spe"
@@ -29,12 +29,6 @@ evaluation:
   sample_size: 64
   K: 8
 
-intervention:
-  which: "viability"
-  nb_zones: 16
-  zone_width: 0.2
-  move_frequency: 16
-  state_mode: "random"
 
 
 
