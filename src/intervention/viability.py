@@ -58,9 +58,7 @@ class ViabilityIntervention(Intervention):
     def _get_state(self, x: jax.Array, key: jax.Array):
         if self.state_mode=="zero":
             return jnp.zeros((1,))
-        elif self.state_mode=="random":
-            return jr.normal(key, (1,))
-        elif self.state_mode=="full":
+        elif self.state_mode=="full" or self.state_mode=="random":
             e = x * 2.0 + 1.0
             if e.ndim==0:
                 e = e[None]
