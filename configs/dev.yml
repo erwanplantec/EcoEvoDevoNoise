@@ -29,6 +29,11 @@ evaluation:
   sample_size: 64
   K: 8
 
+intervention:
+  which: "continuous_viability"
+  sigma: 0.05
+  move_distribution: "normal"
+
 
 
 

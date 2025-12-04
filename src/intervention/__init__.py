@@ -1,8 +1,9 @@
 from .core import Intervention
 from .extinction import ExtinctionIntervention
-from .viability import ViabilityIntervention
+from .viability import ViabilityIntervention, ContinuousViabilityIntervention
 
 INTERVENTIONS = {
     "extinction": ExtinctionIntervention,
-    "viability": ViabilityIntervention
+    "viability": ViabilityIntervention,
+    "continuous_viability": ContinuousViabilityIntervention
 }

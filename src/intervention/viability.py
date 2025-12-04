@@ -1,3 +1,4 @@
+from jax._src.core import Value
 from .core import Intervention, TrainState
 from .utils import empty_cells
 
@@ -68,5 +69,65 @@ class ViabilityIntervention(Intervention):
     # ---
     def sample_state(self, key: jax.Array, shape=()):
         return jr.choice(key, self.centers, shape=shape)
+
+
+class ContinuousViabilityInterventionParams(PyTreeNode):
+    env_state: jax.Array
+
+class ContinuousViabilityIntervention(Intervention):
+    # ---
+    def __init__(self, sigma: float=0.05, move_distribution="normal", viability_zone_width: float=0.1,  base_zone_width: float=0.1,
+                 move_probability: float=1.0):
+        self.sigma = sigma
+        self.move_distribution = move_distribution
+        self.base_zone_width = base_zone_width
+        self.viability_zone_width = viability_zone_width
+        self.move_probability = move_probability
+        self.base_zone_center = jnp.asarray([0.15, 0.15])
+    # ---
+    def init(self, key):
+        env_state = self.sample_state(key)
+        return ContinuousViabilityInterventionParams(env_state=env_state)
+    # ---
+    def __call__(self, state: TrainState, key: jax.Array) -> TrainState:
+        repertoire = state.repertoire
+        prms = state.intervention_prms
+        is_viable = (
+            (jnp.linalg.norm(repertoire.centroids - prms.env_state[None], axis=-1) < self.viability_zone_width)
+            | (jnp.linalg.norm(repertoire.centroids - self.base_zone_center[None], axis=-1) < self.base_zone_width)
+        )
+        repertoire = empty_cells(repertoire, ~is_viable)
+        prms = self._update_prms(prms, key)
+        return state.replace(repertoire=repertoire, intervention_prms=prms)
+    # ---
+    def _update_prms(self, prms: ContinuousViabilityInterventionParams, key: jax.Array):
+        key_move, key_delta = jr.split(key)
+        is_moving = jr.bernoulli(key_move, p=self.move_probability)
+        if self.move_distribution=="normal":
+            delta = jr.normal(key_delta, (2,)) * self.sigma
+        elif self.move_distribution=="lognormal":
+            delta = jr.lognormal(key_delta, self.sigma, (2,))
+        else:
+            raise ValueError
+        new_state = jnp.clip(prms.env_state+delta,
+                             self.viability_zone_width,
+                             1.0 - self.viability_zone_width)
+        new_state = jax.lax.select(is_moving, new_state, prms.env_state)
+        new_prms = ContinuousViabilityInterventionParams(env_state=new_state)
+        return new_prms
+    # ---
+    def sample_state(self, key: jax.Array, shape=()):
+        return jr.uniform(key, (*shape, 2), minval=self.viability_zone_width, maxval=1.0-self.viability_zone_width)
+
+
+
+
+
+
+
+
+
+
+
 
 
