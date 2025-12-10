@@ -96,7 +96,7 @@ class RenewMapElitesRepertoire(MapElitesRepertoire):
         new_genotype_infos = GenotypeInfos(generation=self.genotype_infos.generation.at[batch_of_indices].set(batch_of_parents_infos.infos.generation+1),
                                            age=new_ages)
 
-        new_fitnesses = jnp.where(new_ages>self.max_age, -jnp.inf, new_ages)
+        new_fitnesses = jnp.where(new_ages>self.max_age, -jnp.inf, new_fitnesses)
 
         new_repertoire = self.replace(
             genotypes=new_repertoire_genotypes,
