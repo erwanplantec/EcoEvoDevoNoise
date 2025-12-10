@@ -77,13 +77,14 @@ class ContinuousViabilityInterventionParams(PyTreeNode):
 class ContinuousViabilityIntervention(Intervention):
     # ---
     def __init__(self, sigma: float=0.05, move_distribution="normal", viability_zone_width: float=0.1,  base_zone_width: float=0.1,
-                 move_probability: float=1.0):
+                 move_probability: float=1.0, state_mode: str="env"):
         self.sigma = sigma
         self.move_distribution = move_distribution
         self.base_zone_width = base_zone_width
         self.viability_zone_width = viability_zone_width
         self.move_probability = move_probability
         self.base_zone_center = jnp.asarray([0.15, 0.15])
+        self.state_mode = state_mode
     # ---
     def init(self, key):
         env_state = self.sample_state(key)

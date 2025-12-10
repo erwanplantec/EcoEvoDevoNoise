@@ -17,8 +17,8 @@ task:
   action_noise: 0.1
 
 repertoire:
-  which: "stochastic_spe"
-  exponent: 0.01
+  which: "renew_me"
+  max_age: 16
 
 mutation: 
   which: "continuous"
@@ -28,11 +28,6 @@ mutation:
 evaluation:
   sample_size: 64
   K: 8
-
-intervention:
-  which: "continuous_viability"
-  sigma: 0.05
-  move_distribution: "normal"
 
 
 

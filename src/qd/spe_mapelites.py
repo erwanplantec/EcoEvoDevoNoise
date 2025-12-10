@@ -34,11 +34,12 @@ class GenotypeInfos(_GenotypeInfos):
                              avg_spe=jnp.full((), -jnp.inf),
                              max_spe=jnp.full((), -jnp.inf),
                              canonical_niche=jnp.full((), 0, dtype=jnp.uint32),
-                             generation=_infos.generation)
+                             generation=_infos.generation,
+                             age=_infos.age)
     
 class ParentData(_ParentData):
     spe_scores: jax.Array
-    infos: GenotypeInfos
+    infos: GenotypeInfos #type:ignore
     @classmethod
     def default(cls):
         default = _ParentData.default()
@@ -196,12 +197,14 @@ class SpecialisationRepertoire(MapElitesRepertoire):
                                                jnp.argmax(batch_of_spe_scores_NK, axis=1, keepdims=True), 
                                                axis=1) #N,
         canonical_niches = canonical_niches.repeat(K, axis=1).reshape(N*K)
+        updated_ages = self.genotype_infos.age + self.is_occupied().astype(jnp.uint32).at[batch_of_indices].set(1)
 
         new_genotype_infos = GenotypeInfos(min_spe=self.genotype_infos.min_spe.at[batch_of_indices].set(min_spe_scores),
                                            avg_spe=self.genotype_infos.avg_spe.at[batch_of_indices].set(avg_spe_scores),
                                            max_spe=self.genotype_infos.max_spe.at[batch_of_indices].set(max_spe_scores),
                                            generation=self.genotype_infos.generation.at[batch_of_indices].set(generations),
-                                           canonical_niche=self.genotype_infos.canonical_niche.at[batch_of_indices].set(canonical_niches))
+                                           canonical_niche=self.genotype_infos.canonical_niche.at[batch_of_indices].set(canonical_niches),
+                                           age=updated_ages)
 
         new_parents_infos = jax.tree.map(
             lambda a, b: a.at[batch_of_indices].set(b), self.parents_infos, batch_of_parents_infos

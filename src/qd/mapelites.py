@@ -12,11 +12,12 @@ from ..utils import pytree_repeat
 
 class GenotypeInfos(PyTreeNode):
     # ---
+    age: jax.Array
     generation: jax.Array
     # ---
     @classmethod
     def default(cls):
-        return GenotypeInfos(generation=jnp.zeros((), dtype=jnp.uint32))
+        return GenotypeInfos(generation=jnp.zeros((), dtype=jnp.uint32), age=jnp.zeros((), dtype=jnp.uint32))
     # ---
 
 class ParentData(PyTreeNode):
@@ -31,9 +32,6 @@ class ParentData(PyTreeNode):
                    fitnesses=jnp.full((), -jnp.inf),
                    infos=GenotypeInfos.default())
 
-# class ExtraScore(PyTreeNode):
-#     parent: ParentData
-#     task: PyTree
 
 class NicheInfos(PyTreeNode):
     # ---
@@ -50,9 +48,11 @@ class NicheInfos(PyTreeNode):
                    last_addition_from=jnp.asarray(jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32))
 
 class UpdateInfos(PyTreeNode):
+    # ----
     added: jax.Array # mask of added genotypes in current gen (N,)
     discovered_new_niches: jax.Array # mask of genotyoes having disc new niche (N,)
     added_where: jax.Array
+    # ---
 
 class MapElitesRepertoire(Repertoire):
     # ---
@@ -174,10 +174,8 @@ class MapElitesRepertoire(Repertoire):
                                          self.parents_infos,
                                          batch_of_parents_infos)
         
-        batch_of_genotype_infos = GenotypeInfos(generation=batch_of_parents_infos.infos.generation+1)
-        new_genotype_infos = jax.tree.map(lambda a, b: a.at[batch_of_indices].set(b),
-                                          self.genotype_infos,
-                                          batch_of_genotype_infos)
+        new_genotype_infos = GenotypeInfos(generation=self.genotype_infos.generation.at[batch_of_indices].set(batch_of_parents_infos.infos.generation+1),
+                                           age=jnp.where(~jnp.isinf(new_fitnesses), (self.genotype_infos.age+1).at[batch_of_indices].set(1), 0))
 
         new_repertoire = self.replace(
             genotypes=new_repertoire_genotypes,
