@@ -248,6 +248,41 @@ def run(cfg: dict,
         shutil.make_archive(base_name=group_ckpt_folder, format="zip", root_dir=group_ckpt_folder)
         shutil.rmtree(group_ckpt_folder)
 
+
+def main(cfg: dict, 
+         random_seed: int=0,
+         nb_seeds: int=1,
+         log: bool|int=False,
+         project: str="ednn",
+         data_ckpt_freq: int=-1,
+         full_ckpt_freq: int=-1):
+    
+    iterates_on = cfg.get("iterates_on", None)
+
+    if iterates_on is None:
+        run(cfg, random_seed, nb_seeds, log, project, data_ckpt_freq, full_ckpt_freq)
+
+    elif isinstance(iterates_on, str):
+        cfg_path = iterates_on.split(".")
+        values = cfg[cfg_path[0]]
+        for step in cfg_path[1:]:
+            values = values[step]
+
+        assert isinstance(values, list)
+
+        for value in values: 
+            _cfg = cfg
+            for step in cfg_path[:-1]:
+                _cfg = _cfg[step]
+            _cfg[cfg_path[-1]] = value
+            run(cfg, random_seed, nb_seeds, log, project, data_ckpt_freq, full_ckpt_freq)
+
+
+    elif isinstance(iterates_on, list): #do grid exploration
+        
+        raise NotImplementedError("grid exploration not implemented")
+
+
 if __name__ == '__main__':
     import argparse
 
@@ -263,5 +298,5 @@ if __name__ == '__main__':
 
     args = parser.parse_args()	
     cfg = load_cfg(args.cfg_file)
-    run(cfg=cfg, random_seed=args.seed, nb_seeds=args.reps, log=bool(args.log), project=args.project,
-        data_ckpt_freq=args.data_ckpt_frequency, full_ckpt_freq=args.full_ckpt_frequency)
+    main(cfg=cfg, random_seed=args.seed, nb_seeds=args.reps, log=bool(args.log), project=args.project,
+         data_ckpt_freq=args.data_ckpt_frequency, full_ckpt_freq=args.full_ckpt_frequency)
