@@ -5,8 +5,39 @@ import jax.nn as jnn
 import equinox as eqx
 import equinox.nn as nn
 from jaxtyping import PyTree
+from numpy import ravel
 
 from .policy import *
+
+class SimpleHyperNetworkPolicy(CTRNNPolicy):
+    # ---
+    weights_network: nn.MLP
+    props_network: nn.MLP
+    sigma: float|jax.Array
+    latent_dims: int
+    # ---
+    def __init__(self, nb_neurons: int=16, latent_dims: int=2, dt=0.1, T=1, sigma: float=0.01, activation_fn=jnn.tanh, sigma_is_parameter: bool=False, *, key: jax.Array):
+        super().__init__(dt, T)
+        k1, k2 = jr.split(key)
+        self.weights_network = nn.MLP(latent_dims, nb_neurons**2, nb_neurons**2//2, 2, key=k1)
+        self.props_network = nn.MLP(latent_dims, nb_neurons*2, nb_neurons, 1, key=k2)
+        self.sigma = sigma if not sigma_is_parameter else jnp.ones(())*sigma
+        self.latent_dims = latent_dims
+    # ---
+    def init(self, key: jax.Array, outer_infos: PyTree) -> PolicyState:
+
+        z = jr.normal(key, (self.latent_dims,)) * self.sigma
+
+        tau, bias = jnp.split(self.props_network(z), 2, axis=-1)
+        tau = jnn.relu(tau + 1.0) + 1e-4
+        n = len(tau)
+        W = self.weights_network(z).reshape(n, n)
+        v = jnp.zeros(n)
+        mask = jnp.ones((n,), dtype=bool)
+        gain = jnp.ones((n,))
+
+        return CTRNN(v=v, W=W, b=bias, mask=mask, tau=tau, gain=gain)
+
 
 class HyperNetworkPolicy(CTRNNPolicy):
     # ---
@@ -24,18 +55,18 @@ class HyperNetworkPolicy(CTRNNPolicy):
         act_fn = jnn.tanh
         final_act_fn = lambda x: x
         self.network = nn.Sequential([
-            nn.Linear(latent_dims, 64, key=k1),
+            nn.Linear(latent_dims, 16, key=k1),
             lambda x, key: act_fn(x),
             lambda x, key: x[:,None,None],
-            nn.ConvTranspose2d(64, 32, 2, 2, key=k2),
+            nn.ConvTranspose2d(16, 8, 2, 2, key=k2), #2
             lambda x, key: act_fn(x),
-            nn.ConvTranspose2d(32, 16, 2, 2, key=k3),
+            nn.ConvTranspose2d(8, 4, 2, 2, key=k3), #4
             lambda x, key: act_fn(x),
-            nn.ConvTranspose2d(16, 8, 2, 2, key=k4),
+            nn.ConvTranspose2d(4, 2, 2, 2, key=k4), #8
             lambda x, key: act_fn(x),
-            nn.ConvTranspose2d(8, 4, 2, 2, key=k5),
+            nn.ConvTranspose2d(2, 1, 2, 2, key=k5), #16
             lambda x, key: act_fn(x),
-            nn.ConvTranspose2d(4, 2, 2, 2, key=k6),
+            nn.ConvTranspose2d(1, 1, 2, 2, key=k6), #32
             lambda x, key: final_act_fn(x)
         ])
         self.tau = jr.uniform(k8, (32,), minval=0.01, maxval=1.0)
@@ -67,3 +98,11 @@ class PlasticHyperNetworkPolicy(HyperNetworkPolicy):
         gain = jnp.ones_like(tau)
         return CTRNN(v=jnp.zeros_like(tau), W=w, b=self.bias, mask=jnp.ones(tau.shape, dtype=bool), tau=tau, gain=gain)
     # ---
+
+
+if __name__ == '__main__':
+    from jax.flatten_util import ravel_pytree
+    policy = HyperNetworkPolicy(key=jr.key(1))
+    prms = eqx.filter(policy, eqx.is_array)
+    prms, _ = ravel_pytree(prms)
+    print(len(prms))

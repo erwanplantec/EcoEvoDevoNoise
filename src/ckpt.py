@@ -11,7 +11,8 @@ from .qd.train import TrainState
 def ckpt_fn(state: TrainState, 
             folder: str,
             frequency: int,
-            clbk_fn: Callable[[TrainState],PyTree]|None=None): 
+            clbk_fn: Callable[[TrainState],PyTree]|None=None,
+            host_clbk_fn: Callable[[PyTree], PyTree]|None=None): 
     
     def _save_clbk(data, step):
         step = int(step)

@@ -1,3 +1,4 @@
+from annotated_types import IsInfinite
 from jax.flatten_util import ravel_pytree
 import wandb
 from wandb.util import generate_id
@@ -23,7 +24,6 @@ from src.tasks import Task, TASKS
 from src.log import WandbLogger
 from src.plot import plot_repertoire
 from src.ckpt import ckpt_fn
-
 
 def get_kwargs(cfg: dict)->dict:
     return {k:v for k, v in cfg.items() if k!="which"}
@@ -120,7 +120,9 @@ def run(cfg: dict,
         log: bool|int=False,
         project: str="ednn",
         data_ckpt_freq: int=-1,
-        full_ckpt_freq: int=-1):
+        full_ckpt_freq: int=-1,
+        sampling_freq: int=-1,
+        sampling_size: int=16):
 
     if log:
         logger = WandbLogger(project)
@@ -150,7 +152,8 @@ def run(cfg: dict,
     # setup ckpting
     do_data_ckpt = data_ckpt_freq > 0
     do_full_ckpt = full_ckpt_freq > 0
-    ckpting = do_data_ckpt or do_full_ckpt
+    do_sampling = sampling_freq > 0
+    ckpting = do_data_ckpt or do_full_ckpt or do_sampling
     
     if ckpting:
         if log:
@@ -167,8 +170,10 @@ def run(cfg: dict,
             print("ckpting")
             data_ckpt_folder = f"{group_ckpt_folder}/{r}/data"
             full_ckpt_folder = f"{group_ckpt_folder}/{r}/full"
+            samples_ckpt_folder = f"{group_ckpt_folder}/{r}/samples"
             os.makedirs(data_ckpt_folder, exist_ok=True)
             os.makedirs(full_ckpt_folder, exist_ok=True)
+            os.makedirs(samples_ckpt_folder, exist_ok=True)
             if do_data_ckpt:
                 data_ckpt_fn = partial(ckpt_fn, 
                                        folder=data_ckpt_folder,
@@ -178,11 +183,18 @@ def run(cfg: dict,
                 full_ckpt_fn = partial(ckpt_fn, 
                                        folder=full_ckpt_folder,
                                        frequency=full_ckpt_freq)
+            if do_sampling:
+                sample_fn = partial(ckpt_fn,
+                                    folder=samples_ckpt_folder,
+                                    frequency=sampling_freq,
+                                    clbk_fn= lambda state: state.repertoire.select(state.key, sampling_size))
             def _ckpt_fn(state):
                 if do_data_ckpt:
                     data_ckpt_fn(state)
                 if do_full_ckpt:
                     full_ckpt_fn(state)
+                if do_sampling:
+                    sample_fn(state)
         else:
             _ckpt_fn = None #type:ignore
 
@@ -258,6 +270,7 @@ def main(cfg: dict,
          full_ckpt_freq: int=-1):
     
     iterates_on = cfg.get("iterates_on", None)
+    np.random.seed(random_seed)
 
     if iterates_on is None:
         run(cfg, random_seed, nb_seeds, log, project, data_ckpt_freq, full_ckpt_freq)
@@ -268,7 +281,14 @@ def main(cfg: dict,
         for step in cfg_path[1:]:
             values = values[step]
 
-        assert isinstance(values, list)
+        if isinstance(values, str) and values.startswith("range"):
+            start, stop, steps = values.replace("range", "").strip("()").split(",")
+            values = np.linspace(float(start), float(stop), int(steps))
+
+        elif isinstance(values, str) and values.startswith("random"):
+            minval, maxval, samples = values.replace("random", "").strip("()").split(",")
+            minval, maxval, samples = float(minval), float(maxval), int(samples)
+            values = np.random.rand(samples) * (maxval-minval) + minval
 
         for value in values: 
             _cfg = cfg
@@ -276,7 +296,6 @@ def main(cfg: dict,
                 _cfg = _cfg[step]
             _cfg[cfg_path[-1]] = value
             run(cfg, random_seed, nb_seeds, log, project, data_ckpt_freq, full_ckpt_freq)
-
 
     elif isinstance(iterates_on, list): #do grid exploration
         
@@ -295,6 +314,8 @@ if __name__ == '__main__':
     parser.add_argument("-s", "--seed", default=0, type=int)
     parser.add_argument("-dcf", "--data_ckpt_frequency", type=int, default=-1)
     parser.add_argument("-fcf", "--full_ckpt_frequency", type=int, default=-1)
+    parser.add_argument("-sf", "--sample_frequency", type=int, default=-1)
+    parser.add_argument("-ss", "--sample_size", type=int, default=16)
 
     args = parser.parse_args()	
     cfg = load_cfg(args.cfg_file)
