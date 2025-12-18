@@ -111,17 +111,16 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
         # default descriptor is all zeros
         default_descriptors = jnp.zeros_like(centroids)
 
-        default_niche_infos = NicheInfos(
-            discovery_step=jnp.full(num_centroids, jnp.inf),
-            discovery_from=jnp.full(num_centroids, num_centroids, dtype=jnp.uint32),
-            last_addition_step=jnp.full(num_centroids, jnp.inf),
-            last_addition_from=jnp.full(num_centroids, num_centroids, dtype=jnp.uint32)
-        )
-
+        default_niche_infos = pytree_repeat(NicheInfos.default(), num_centroids
+                                            )
         default_task_extra_scores = jax.tree.map(
             lambda x: jnp.zeros((num_centroids, *x.shape)),
             task_extra_score
         )
+
+        default_parents_infos = pytree_repeat(ParentData.default(), num_centroids)
+
+        default_genotype_infos = pytree_repeat(GenotypeInfos.default(), num_centroids)
     
         return cls(
             genotypes=default_genotypes,
@@ -129,11 +128,11 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
             descriptors=default_descriptors,
             centroids=centroids,
             task_extra_scores=default_task_extra_scores,
-            parents_infos=pytree_repeat(ParentData.default(), num_centroids),
+            parents_infos=default_parents_infos,
             niche_infos=default_niche_infos,
             step=jnp.zeros((), dtype=jnp.uint32),
             niche_ids=jnp.arange(num_centroids, dtype=jnp.uint32),
-            genotype_infos=GenotypeInfos(generation=jnp.full(num_centroids, 0, dtype=jnp.uint32)),
+            genotype_infos=default_genotype_infos,
             exponent=exponent,
         )
 
