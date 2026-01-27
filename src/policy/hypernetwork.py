@@ -57,18 +57,18 @@ class HyperNetworkPolicy(CTRNNPolicy):
         act_fn = jnn.tanh
         final_act_fn = lambda x: x
         self.network = nn.Sequential([
-            nn.Linear(latent_dims, 32, key=k1),
+            nn.Linear(latent_dims, 64, key=k1),
             lambda x, key: act_fn(x),
             lambda x, key: x[:,None,None],
-            nn.ConvTranspose2d(32, 16, 2, 2, key=k2), #2
+            nn.ConvTranspose2d(64, 32, 2, 2, key=k2), #2
             lambda x, key: act_fn(x),
-            nn.ConvTranspose2d(16, 8, 2, 2, key=k3), #4
+            nn.ConvTranspose2d(32, 16, 2, 2, key=k3), #4
             lambda x, key: act_fn(x),
-            nn.ConvTranspose2d(8, 4, 2, 2, key=k4), #8
+            nn.ConvTranspose2d(16, 8, 2, 2, key=k4), #8
             lambda x, key: act_fn(x),
-            nn.ConvTranspose2d(4, 2, 2, 2, key=k5), #16
+            nn.ConvTranspose2d(8, 4, 2, 2, key=k5), #16
             lambda x, key: act_fn(x),
-            nn.ConvTranspose2d(2, 1, 2, 2, key=k6), #32
+            nn.ConvTranspose2d(4, 1, 2, 2, key=k6), #32
             lambda x, key: final_act_fn(x)
         ])
         self.tau = jr.uniform(k8, (32,), minval=0.01, maxval=1.0)

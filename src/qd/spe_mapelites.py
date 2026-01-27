@@ -13,7 +13,7 @@ from .mapelites import MapElitesRepertoire, NicheInfos, ParentData as _ParentDat
 from .utils import do_hierarchical_selection
 from ..utils import pytree_repeat
 
-def compute_specialisation(descriptors, decay_rate: float=0.1):
+def compute_specialisation(descriptors, decay_rate: float=0.1)->Float:
     K, B = descriptors.shape
     dists = jnp.linalg.norm(descriptors[:,None]-descriptors[None], axis=-1) #(K,K)
     effects = jnp.where(jnp.identity(K, dtype=jnp.bool), 0.0, jnp.exp(-dists/decay_rate))

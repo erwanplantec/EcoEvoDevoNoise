@@ -7,6 +7,7 @@ from .implicit_spe_me import ImplicitSpecialisationMapElites
 from .spe_mome import SpeMOME
 from .deep_me import DeepMapElitesRepertoire
 from .mapelites_renew import RenewMapElitesRepertoire
+from .stochastic_mapelites import StochasticMapELites
 
 from .train import make_train_fn
 from .metrics import default_metrics, spe_me_metrics, spe_mome_metrics, deep_metrics
@@ -20,7 +21,8 @@ REPERTOIRES = {
     "greedy_me": GreedyMapElitesRepertoire,
     "implicit_me": ImplicitSpecialisationMapElites,
     "deep_me": DeepMapElitesRepertoire,
-    "renew_me": RenewMapElitesRepertoire
+    "renew_me": RenewMapElitesRepertoire,
+    "stochastic_me": StochasticMapELites
 }
 
 MUTATIONS = {
@@ -35,5 +37,6 @@ METRICS = {
     "greedy_me": default_metrics,
     "implicit_me": default_metrics,
     "deep_me": deep_metrics,
-    "renew_me": default_metrics
+    "renew_me": default_metrics,
+    "stochastic_me": default_metrics
 }
