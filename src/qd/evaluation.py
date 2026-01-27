@@ -36,13 +36,18 @@ def make_evaluation_fn(cfg, task: Task, mutation_fn: MutationFunction, intervent
 
         mut_fitnesses, mut_descriptors, _ = batched_eval_mutant_fn(sample.genotypes, jr.split(key_eval_mut, sample_size), state.intervention_prms)
         mut_specialisations = jnp.mean(jax.vmap(partial(compute_specialisation, decay_rate=cfg["repertoire"].get("alpha", 0.1)))(mut_descriptors), axis=-1)
+
+        avg_descr_dev = jnp.mean(descriptors, axis=1)
+        avg_descr_mut = jnp.mean(mut_descriptors, axis=1)
+        dists_mut_dev_avg = jnp.linalg.norm(avg_descr_dev-avg_descr_mut, axis=-1) # N,
         
 
         evaluation_metrics = {
-            "dev_specialization": jnp.mean(dev_specialisations),
+            "dev_specialization (avg)": jnp.mean(dev_specialisations),
             "mut_specilisation (avg)": jnp.mean(mut_specialisations),
             "fitness_dev (avg)": jnp.mean(fitnesses),
-            "fitness_mut (avg)": jnp.mean(mut_fitnesses)
+            "fitness_mut (avg)": jnp.mean(mut_fitnesses),
+            "dist(D, DM (avg)": jnp.mean(dists_mut_dev_avg)
         }
 
         if intervention is not None:
