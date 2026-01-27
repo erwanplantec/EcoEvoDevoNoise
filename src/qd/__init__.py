@@ -11,6 +11,7 @@ from .stochastic_mapelites import StochasticMapELites
 
 from .train import make_train_fn
 from .metrics import default_metrics, spe_me_metrics, spe_mome_metrics, deep_metrics
+from .evaluation import make_evaluation_fn
 from qdax.core.containers.mapelites_repertoire import compute_cvt_centroids, compute_euclidean_centroids
 
 REPERTOIRES = {
