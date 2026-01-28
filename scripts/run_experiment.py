@@ -126,6 +126,7 @@ def run(cfg: dict,
 
     for r in range(nb_seeds):
         if ckpting:
+            print("saving to ", group_data_folder)
             data_ckpt_folder = f"{group_data_folder}/{r}/data"
             full_ckpt_folder = f"{group_data_folder}/{r}/ckpts"
             samples_ckpt_folder = f"{group_data_folder}/{r}/samples"
@@ -145,7 +146,7 @@ def run(cfg: dict,
                 sample_fn = partial(ckpt_fn,
                                     folder=samples_ckpt_folder,
                                     frequency=sampling_freq,
-                                    clbk_fn= lambda state: state.repertoire.select(state.key, sampling_size))
+                                    clbk_fn= lambda state: state.replace(repertoire=state.repertoire.select(state.key, sampling_size)))
             def _ckpt_fn(state):
                 if do_data_ckpt:
                     data_ckpt_fn(state)
@@ -225,13 +226,15 @@ def main(cfg: dict,
          log: bool|int=False,
          project: str="ednn",
          data_ckpt_freq: int=-1,
-         full_ckpt_freq: int=-1):
+         full_ckpt_freq: int=-1,
+         sampling_freq: int=-1,
+         sampling_size: int=16):
     
     iterates_on = cfg.get("iterates_on", None)
     np.random.seed(random_seed)
 
     if iterates_on is None:
-        run(cfg, random_seed, nb_seeds, log, project, data_ckpt_freq, full_ckpt_freq)
+        run(cfg, random_seed, nb_seeds, log, project, data_ckpt_freq, full_ckpt_freq, sampling_freq, sampling_size)
 
     elif isinstance(iterates_on, str):
         cfg_path = iterates_on.split(".")
@@ -253,7 +256,7 @@ def main(cfg: dict,
             for step in cfg_path[:-1]:
                 _cfg = _cfg[step]
             _cfg[cfg_path[-1]] = value
-            run(cfg, random_seed, nb_seeds, log, project, data_ckpt_freq, full_ckpt_freq)
+            run(cfg, random_seed, nb_seeds, log, project, data_ckpt_freq, full_ckpt_freq, sampling_freq, sampling_size)
 
     elif isinstance(iterates_on, list): #do grid exploration
         
@@ -277,5 +280,12 @@ if __name__ == '__main__':
 
     args = parser.parse_args()	
     cfg = load_cfg(args.cfg_file)
-    main(cfg=cfg, random_seed=args.seed, nb_seeds=args.reps, log=bool(args.log), project=args.project,
-         data_ckpt_freq=args.data_ckpt_frequency, full_ckpt_freq=args.full_ckpt_frequency)
+    main(cfg=cfg, 
+         random_seed=args.seed, 
+         nb_seeds=args.reps, 
+         log=bool(args.log), 
+         project=args.project,
+         data_ckpt_freq=args.data_ckpt_frequency, 
+         full_ckpt_freq=args.full_ckpt_frequency,
+         sampling_freq=args.sample_frequency,
+         sampling_size=args.sample_size)
