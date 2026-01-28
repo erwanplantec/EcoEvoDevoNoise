@@ -44,7 +44,7 @@ def make_evaluation_fn(cfg, task: Task, mutation_fn: MutationFunction, intervent
 
         evaluation_metrics = {
             "dev_specialization (avg)": jnp.mean(dev_specialisations),
-            "mut_specilisation (avg)": jnp.mean(mut_specialisations),
+            "mut_specialisation (avg)": jnp.mean(mut_specialisations),
             "fitness_dev (avg)": jnp.mean(fitnesses),
             "fitness_mut (avg)": jnp.mean(mut_fitnesses),
             "dist(D, DM (avg)": jnp.mean(dists_mut_dev_avg)

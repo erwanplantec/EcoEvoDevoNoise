@@ -1,4 +1,3 @@
-from annotated_types import IsInfinite
 from jax.flatten_util import ravel_pytree
 import wandb
 from wandb.util import generate_id
@@ -14,11 +13,11 @@ import datetime
 from functools import partial
 import pandas as pd
 import shutil
+import os
 
 from src.qd import REPERTOIRES, MUTATIONS, METRICS, compute_cvt_centroids, make_evaluation_fn
 from src.intervention import INTERVENTIONS, Intervention
-from src.qd.train import TrainState, make_train_fn
-from src.qd.spe_mapelites import compute_specialisation, get_cells_indices
+from src.qd.train import make_train_fn
 from src.policy import POLICIES
 from src.tasks import Task, TASKS
 from src.log import WandbLogger
@@ -121,16 +120,15 @@ def run(cfg: dict,
             subfolder = group
         else:
             subfolder = datetime.datetime.now().strftime('%d_%m_%y-%H_%M_%S')
-        group_ckpt_folder = f"ckpts/{subfolder}"
+        group_data_folder = f"data/{subfolder}"
     else:
-        group_ckpt_folder=None
+        group_data_folder=None
 
     for r in range(nb_seeds):
         if ckpting:
-            print("ckpting")
-            data_ckpt_folder = f"{group_ckpt_folder}/{r}/data"
-            full_ckpt_folder = f"{group_ckpt_folder}/{r}/full"
-            samples_ckpt_folder = f"{group_ckpt_folder}/{r}/samples"
+            data_ckpt_folder = f"{group_data_folder}/{r}/data"
+            full_ckpt_folder = f"{group_data_folder}/{r}/ckpts"
+            samples_ckpt_folder = f"{group_data_folder}/{r}/samples"
             os.makedirs(data_ckpt_folder, exist_ok=True)
             os.makedirs(full_ckpt_folder, exist_ok=True)
             os.makedirs(samples_ckpt_folder, exist_ok=True)
@@ -216,9 +214,9 @@ def run(cfg: dict,
             except:
                 pass
     if ckpting:
-        assert isinstance(group_ckpt_folder, str)
-        shutil.make_archive(base_name=group_ckpt_folder, format="zip", root_dir=group_ckpt_folder)
-        shutil.rmtree(group_ckpt_folder)
+        assert isinstance(group_data_folder, str)
+        shutil.make_archive(group_data_folder, "zip", "data", f"{group_data_folder.split("/")[-1]}")
+        shutil.rmtree(group_data_folder)
 
 
 def main(cfg: dict, 
