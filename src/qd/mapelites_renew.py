@@ -1,3 +1,4 @@
+from numpy import add
 from .mapelites import MapElitesRepertoire, GenotypeInfos, ParentData, NicheInfos, UpdateInfos
 from .utils import do_hierarchical_selection, get_cells_indices
 
@@ -90,13 +91,16 @@ class RenewMapElitesRepertoire(MapElitesRepertoire):
                                          self.parents_infos,
                                          batch_of_parents_infos)
 
-        new_ages = jnp.where(~jnp.isinf(new_fitnesses), 
+
+        new_ages = jnp.where(~jnp.isinf(new_fitnesses), #persisting individuals 
                              (self.genotype_infos.age+1).at[batch_of_indices].set(1), 
                              0)
+
         new_genotype_infos = GenotypeInfos(generation=self.genotype_infos.generation.at[batch_of_indices].set(batch_of_parents_infos.infos.generation+1),
                                            age=new_ages)
 
-        new_fitnesses = jnp.where(new_ages>self.max_age, -jnp.inf, new_fitnesses)
+        new_fitnesses = jnp.where(new_ages>self.max_age, -jnp.inf, new_fitnesses) #remove too old
+
 
         new_repertoire = self.replace(
             genotypes=new_repertoire_genotypes,
@@ -110,6 +114,7 @@ class RenewMapElitesRepertoire(MapElitesRepertoire):
         )
 
         discovered_new_niches = addition_condition & jnp.isinf(self.fitnesses)[batch_of_indices]
+
         update_infos = UpdateInfos(added=addition_condition, 
                                    discovered_new_niches=discovered_new_niches,
                                    added_where=batch_of_indices)

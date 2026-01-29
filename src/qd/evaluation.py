@@ -1,58 +1,90 @@
 import jax, jax.numpy as jnp, jax.random as jr, jax.nn as jnn
+from jaxtyping import PyTree
+
 from .spe_mapelites import compute_specialisation
 from .intervention import Intervention
 from ..tasks import Task
-from .train import TrainState
+from .train import Genotype, TrainState
 from .mutation import MutationFunction
 
 from functools import partial
 
+def knn_diversity(xs: jax.Array, k: int=3):
+    dists = jnp.linalg.norm(xs[None]-xs[:,None], axis=-1) # n, n
+    min_k, _ = jax.lax.approx_min_k(dists, k)
+    return min_k.mean()
+
+def describe_distribution(xs: jax.Array):
+    mean = xs.mean(axis=0)
+    var = jnp.var(xs, axis=0).mean()
+    mean_var = jnp.mean(var)
+    return {
+        "mean": mean, 
+        "var": var, 
+        "knn_diversity": knn_diversity(xs), 
+        "mean_var": mean_var
+    }
+
+def eval_developmental_distribution(genotype: Genotype, key: jax.Array, infos: PyTree, k: int, task: Task)->dict:
+    keys = jr.split(key, k)
+    fitnesses, descriptors, task_infos =  jax.vmap(task.eval, in_axes=(None,0,None))(genotype, keys, infos) 
+    behavioural_distribution_metrics = describe_distribution(descriptors)
+    if isinstance(task_infos, dict) and task_infos.get("phenotype", None) is not None:
+        phenotypic_distribution_metrics = describe_distribution(task_infos["phenotype"])
+    else:
+        phenotypic_distribution_metrics = {}
+    return {
+        "avg_fitness": jnp.mean(fitnesses),
+        "min_fitness": jnp.min(fitnesses),
+        "max_fitness": jnp.max(fitnesses),
+        "var_fitness": jnp.var(fitnesses),
+        **{f"B:{k}": v for k, v in behavioural_distribution_metrics.items()},
+        **{f"P: {k}": v for k, v in phenotypic_distribution_metrics}
+    }
+
+def eval_mutational_distribution(genotype: Genotype, key: jax.Array, infos: PyTree, k: int, task: Task, mutation_fn: MutationFunction)->dict:
+    key_mutate, key_eval = jr.split(key, 2)
+    mutants = jax.vmap(mutation_fn, in_axes=(None, 0))(genotype, jr.split(key_mutate, k))
+    fitnesses, descriptors, task_infos =  jax.vmap(task.eval, in_axes=(0,0,None))(mutants, jr.split(key_eval, k), infos)
+    behavioural_distribution_metrics = describe_distribution(descriptors)
+    if isinstance(task_infos, dict) and task_infos.get("phenotype", None) is not None:
+        phenotypic_distribution_metrics = describe_distribution(task_infos["phenotype"])
+    else:
+        phenotypic_distribution_metrics = {}
+    return {
+        "avg_fitness": jnp.mean(fitnesses),
+        "min_fitness": jnp.min(fitnesses),
+        "max_fitness": jnp.max(fitnesses),
+        "var_fitness": jnp.var(fitnesses),
+        **{f"B:{k}": v for k, v in behavioural_distribution_metrics.items()},
+        **{f"P:{k}": v for k, v in phenotypic_distribution_metrics}
+    }
+
+
 def make_evaluation_fn(cfg, task: Task, mutation_fn: MutationFunction, intervention: Intervention|None):
     """"""
+    K = cfg["evaluation"].get("K", cfg["K"])
+
+    _eval_developmental = jax.vmap(partial(eval_developmental_distribution, k=K, task=task), in_axes=(0, 0, None))
+    _eval_mutational = jax.vmap(partial(eval_mutational_distribution, k=K, task=task, mutation_fn=mutation_fn), in_axes=(0, 0, None))
+
     sample_size = cfg["evaluation"].get("sample_size")
     
     if not sample_size :
         return lambda *args, **kwargs: {}
-    
-    K = cfg["evaluation"].get("K", cfg["K"])
-    
-    @partial(jax.vmap, in_axes=(0, 0, None))
-    def batched_eval_fn(genotype, key, outer_infos):
-        return jax.vmap(task.eval, in_axes=(None,0, None))(genotype, jr.split(key, K), outer_infos)
-
-    @partial(jax.vmap, in_axes=(0, 0, None))
-    def batched_eval_mutant_fn(genotype, key, outer_infos):
-        keval, kmut = jr.split(key)
-        mutant = mutation_fn(genotype, kmut)
-        return jax.vmap(task.eval, in_axes=(None,0, None))(mutant, jr.split(keval, K), outer_infos)
     
     def _evaluation_fn(state: TrainState, key: jax.Array):
         
         key_select, key_eval, key_eval_mut = jr.split(key, 3)
         sample = state.repertoire.select(key_select, sample_size)
         
-        fitnesses, descriptors, _ = batched_eval_fn(sample.genotypes, jr.split(key_eval, sample_size), state.intervention_prms)
-        dev_specialisations = jnp.mean(jax.vmap(partial(compute_specialisation, decay_rate=cfg["repertoire"].get("alpha", 0.1)))(descriptors), axis=-1)
-
-        mut_fitnesses, mut_descriptors, _ = batched_eval_mutant_fn(sample.genotypes, jr.split(key_eval_mut, sample_size), state.intervention_prms)
-        mut_specialisations = jnp.mean(jax.vmap(partial(compute_specialisation, decay_rate=cfg["repertoire"].get("alpha", 0.1)))(mut_descriptors), axis=-1)
-
-        avg_descr_dev = jnp.mean(descriptors, axis=1)
-        avg_descr_mut = jnp.mean(mut_descriptors, axis=1)
-        dists_mut_dev_avg = jnp.linalg.norm(avg_descr_dev-avg_descr_mut, axis=-1) # N,
-        
+        developmental_metrics = _eval_developmental(sample.genotypes, jr.split(key_eval, sample_size), None)
+        mutational_metrics = _eval_mutational(sample.genotypes, jr.split(key_eval_mut, sample_size), None)
 
         evaluation_metrics = {
-            "dev_specialization (avg)": jnp.mean(dev_specialisations),
-            "mut_specialisation (avg)": jnp.mean(mut_specialisations),
-            "fitness_dev (avg)": jnp.mean(fitnesses),
-            "fitness_mut (avg)": jnp.mean(mut_fitnesses),
-            "dist(D, DM (avg)": jnp.mean(dists_mut_dev_avg)
+            **{f"DM:{k}": v for k, v in mutational_metrics.items()},
+            **{f"D:{k}": v for k, v in developmental_metrics.items()}
         }
-
-        if intervention is not None:
-
-            pass
 
         return evaluation_metrics
 

@@ -182,9 +182,9 @@ class KheperaxQDTask(Task):
         policy = self.prms_to_policy(policy_prms)
         
         key_rollout, key_init_policy, key_init_env, key_init_interface = jr.split(key, 4)
-        policy_state = policy.init(key_init_policy, outer_infos)
+        init_policy_state = policy.init(key_init_policy, outer_infos)
         env_state = self.env.reset(key_init_env)
-        interface_state = self.interface.init(policy_state, key_init_interface)
+        interface_state = self.interface.init(init_policy_state, key_init_interface)
         
         def _step(carry, key):
             env_state, policy_state, info = carry
@@ -205,9 +205,11 @@ class KheperaxQDTask(Task):
 
         infos = {"cum_rewards": 0.0, "steps": 0}
         (env_state, policy_state, infos), trace = jax.lax.scan(
-            _step, (env_state, policy_state, infos),
+            _step, (env_state, init_policy_state, infos),
             jr.split(key_rollout, self.max_steps)
         )
+
+        infos["phenotype"] = init_policy_state
 
         return env_state, infos, trace
 
