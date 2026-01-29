@@ -1,5 +1,6 @@
 import jax, jax.numpy as jnp, jax.random as jr, jax.nn as jnn
 from jaxtyping import PyTree
+from jax.flatten_util import ravel_pytree
 
 from .spe_mapelites import compute_specialisation
 from .intervention import Intervention
@@ -30,7 +31,8 @@ def eval_developmental_distribution(genotype: Genotype, key: jax.Array, infos: P
     fitnesses, descriptors, task_infos =  jax.vmap(task.eval, in_axes=(None,0,None))(genotype, keys, infos) 
     behavioural_distribution_metrics = describe_distribution(descriptors)
     if isinstance(task_infos, dict) and task_infos.get("phenotype", None) is not None:
-        phenotypic_distribution_metrics = describe_distribution(task_infos["phenotype"])
+        phenotypes = jax.vmap(lambda tree: ravel_pytree(tree)[0])(task_infos["phenotype"])
+        phenotypic_distribution_metrics = describe_distribution(phenotypes)
     else:
         phenotypic_distribution_metrics = {}
     return {
@@ -39,7 +41,7 @@ def eval_developmental_distribution(genotype: Genotype, key: jax.Array, infos: P
         "max_fitness": jnp.max(fitnesses),
         "var_fitness": jnp.var(fitnesses),
         **{f"B:{k}": v for k, v in behavioural_distribution_metrics.items()},
-        **{f"P: {k}": v for k, v in phenotypic_distribution_metrics}
+        **{f"P: {k}": v for k, v in phenotypic_distribution_metrics.items()}
     }
 
 def eval_mutational_distribution(genotype: Genotype, key: jax.Array, infos: PyTree, k: int, task: Task, mutation_fn: MutationFunction)->dict:
@@ -48,7 +50,8 @@ def eval_mutational_distribution(genotype: Genotype, key: jax.Array, infos: PyTr
     fitnesses, descriptors, task_infos =  jax.vmap(task.eval, in_axes=(0,0,None))(mutants, jr.split(key_eval, k), infos)
     behavioural_distribution_metrics = describe_distribution(descriptors)
     if isinstance(task_infos, dict) and task_infos.get("phenotype", None) is not None:
-        phenotypic_distribution_metrics = describe_distribution(task_infos["phenotype"])
+        phenotypes = jax.vmap(lambda tree: ravel_pytree(tree)[0])(task_infos["phenotype"])
+        phenotypic_distribution_metrics = describe_distribution(phenotypes)
     else:
         phenotypic_distribution_metrics = {}
     return {
@@ -57,7 +60,7 @@ def eval_mutational_distribution(genotype: Genotype, key: jax.Array, infos: PyTr
         "max_fitness": jnp.max(fitnesses),
         "var_fitness": jnp.var(fitnesses),
         **{f"B:{k}": v for k, v in behavioural_distribution_metrics.items()},
-        **{f"P:{k}": v for k, v in phenotypic_distribution_metrics}
+        **{f"P:{k}": v for k, v in phenotypic_distribution_metrics.items()}
     }
 
 def reduce_metrics(metrics: dict):

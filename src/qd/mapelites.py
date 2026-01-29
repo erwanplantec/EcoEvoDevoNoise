@@ -113,7 +113,6 @@ class MapElitesRepertoire(Repertoire):
                 lambda x: x.reshape(N*K, *x.shape[2:]),
                 [batch_of_fitnesses, batch_of_descriptors, batch_of_task_extra_scores]
             )
-    
 
         batch_of_indices = get_cells_indices(batch_of_descriptors, self.centroids)
 
@@ -211,8 +210,9 @@ class MapElitesRepertoire(Repertoire):
         take_one = lambda tree: jax.tree.map(lambda x: x[0], tree)
         repertoire = cls.init_default(genotype=take_one(batch_of_genotypes),
                                       centroids=centroids, 
-                                      task_extra_score=take_one(task_extra_scores),
+                                      task_extra_score=take_one(take_one(task_extra_scores)),
                                       **kwargs)
+
         repertoire, _ = repertoire.add(batch_of_genotypes=batch_of_genotypes,
                                        batch_of_fitnesses=batch_of_fitnesses,
                                        batch_of_descriptors=batch_of_descriptors,
@@ -242,6 +242,7 @@ class MapElitesRepertoire(Repertoire):
         default_genotype_infos = pytree_repeat(GenotypeInfos.default(), num_centroids)
 
         default_parent_infos = pytree_repeat(ParentData.default(), num_centroids)
+
 
         default_task_extra_scores = jax.tree.map(
             lambda x: jnp.zeros((num_centroids, *x.shape)),

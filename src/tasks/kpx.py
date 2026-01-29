@@ -174,7 +174,7 @@ class KheperaxQDTask(Task):
         else:
             raise ValueError
 
-        return fitness, descriptor, {}
+        return fitness, descriptor, infos
     #-------------------------------------------------------------------
     def rollout(self, policy_prms: PyTree, key: jax.Array, outer_infos: PyTree):
         with_trace = False
