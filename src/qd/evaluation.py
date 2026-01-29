@@ -60,6 +60,12 @@ def eval_mutational_distribution(genotype: Genotype, key: jax.Array, infos: PyTr
         **{f"P:{k}": v for k, v in phenotypic_distribution_metrics}
     }
 
+def reduce_metrics(metrics: dict):
+    avg_metrics = {f"{k} (avg)": jnp.mean(v) for k, v in metrics.items()}
+    min_metrics = {f"{k} (min)": jnp.min(v) for k, v in metrics.items()}
+    max_metrics = {f"{k} (max)": jnp.max(v) for k, v in metrics.items()}
+    var_metrics = {f"{k} (var)": jnp.var(v) for k, v in metrics.items()}
+    return {**avg_metrics, **min_metrics, **max_metrics, **var_metrics}
 
 def make_evaluation_fn(cfg, task: Task, mutation_fn: MutationFunction, intervention: Intervention|None):
     """"""
@@ -86,6 +92,6 @@ def make_evaluation_fn(cfg, task: Task, mutation_fn: MutationFunction, intervent
             **{f"D:{k}": v for k, v in developmental_metrics.items()}
         }
 
-        return evaluation_metrics
+        return reduce_metrics(evaluation_metrics)
 
     return _evaluation_fn

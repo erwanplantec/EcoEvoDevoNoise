@@ -158,21 +158,21 @@ def run(cfg: dict,
             _ckpt_fn = None #type:ignore
 
         train_fn = make_train_fn(repertoire_cls,
-                             mutation_fn,
-                             task, 
-                             policy_fctry,
-                             centroids=centroids,
-                             N=cfg["N"],
-                             K=cfg["K"],
-                             nb_init_genotypes=cfg.get("nb_init_genotypes", cfg["N"]),
-                             metrics_fn=metrics_fn,
-                             evaluation_fn=evaluation_fn,
-                             intervention_fn=intervention_fn,
-                             logger=logger, 
-                             train_steps=cfg["train_steps"],
-                             return_trace=False,
-                             repertoire_kwargs=get_kwargs(cfg["repertoire"]),
-                             ckpt_fn=_ckpt_fn if ckpting else None)
+                                 mutation_fn,
+                                 task, 
+                                 policy_fctry,
+                                 centroids=centroids,
+                                 N=cfg["N"],
+                                 K=cfg["K"],
+                                 nb_init_genotypes=cfg.get("nb_init_genotypes", cfg["N"]),
+                                 metrics_fn=metrics_fn,
+                                 evaluation_fn=evaluation_fn,
+                                 intervention_fn=intervention_fn,
+                                 logger=logger, 
+                                 train_steps=cfg["train_steps"],
+                                 return_trace=False,
+                                 repertoire_kwargs=get_kwargs(cfg["repertoire"]),
+                                 ckpt_fn=_ckpt_fn if ckpting else None)
         
         key = keys[r]
         

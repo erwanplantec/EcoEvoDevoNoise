@@ -57,6 +57,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         def batched_eval_fn(genotype, key, infos):
             return task.eval(genotype, key, infos)
 
+
     nb_devices = nb_devices if nb_devices is not None else jax.device_count()
     assert N%nb_devices==0
     device_mesh = jax.make_mesh((nb_devices,), ("N",))

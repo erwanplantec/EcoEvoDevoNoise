@@ -11,6 +11,7 @@ from jaxtyping import PyTree
 class RenewMapElitesRepertoire(MapElitesRepertoire):
     # ---
     max_age: int
+    replace_probability: float
     # ---
     def add(self, 
             batch_of_genotypes: PyTree, 
@@ -36,12 +37,13 @@ class RenewMapElitesRepertoire(MapElitesRepertoire):
 
         num_centroids = self.centroids.shape[0]
 
-        current_fitnesses = self.fitnesses[batch_of_indices] # prevent old genotypes from competing
+        k1, k2 = jr.split(key, 2)
+        current_fitnesses = jnp.where(jr.bernoulli(k1, self.replace_probability, self.fitnesses.shape), -jnp.inf, self.fitnesses)[batch_of_indices] # prevent old genotypes from competing
         addition_condition = batch_of_fitnesses >= current_fitnesses
 
         addition_condition = do_hierarchical_selection(addition_condition, 
                                                        jnp.stack([batch_of_fitnesses,
-                                                                  jr.uniform(key, batch_of_fitnesses.shape)], axis=0),
+                                                                  jr.uniform(k2, batch_of_fitnesses.shape)], axis=0),
                                                        batch_of_indices,
                                                        num_centroids)
 
