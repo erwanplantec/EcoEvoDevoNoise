@@ -17,11 +17,11 @@ def knn_diversity(xs: jax.Array, k: int=16):
 
 def describe_distribution(xs: jax.Array):
     mean = xs.mean(axis=0)
-    
+    s_scores = compute_specialisation(xs)
     # dimensionality
     n, d = xs.shape
     k = min(n, d)
-    S = jnp.linalg.svd(xs-jnp.mean(xs, axis=0, keepdims=True), full_matrices=False, compute_uv=False)
+    S = jnp.linalg.svd(xs-mean, full_matrices=False, compute_uv=False)
     explained_var = (S**2) / (k - 1)
     total_var = explained_var.sum()
     explained_var_ratio = explained_var / total_var
@@ -29,6 +29,7 @@ def describe_distribution(xs: jax.Array):
     dimensionality_metric = jnp.sum(jnp.linspace(0, 1, k) * explained_var_ratio)
 
     return {
+        "avg_s_score": jnp.mean(s_scores),
         "mean": mean, 
         "var": total_var, 
         "knn_diversity": knn_diversity(xs), 
