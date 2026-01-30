@@ -1,3 +1,4 @@
+from  numbers import Number
 import jax
 import jax.numpy as jnp
 import jax.random as jr
@@ -67,6 +68,10 @@ class MapElitesRepertoire(Repertoire):
     genotype_infos: GenotypeInfos
     step: UInt32
     # ---
+    replace_probability: float
+    max_age: int|float
+    extinction_probability: float
+    # ---
     @classmethod
     def extract_parents_data(cls, repertoire: PyTree)->ParentData:
         data =  ParentData(
@@ -114,16 +119,19 @@ class MapElitesRepertoire(Repertoire):
                 [batch_of_fitnesses, batch_of_descriptors, batch_of_task_extra_scores]
             )
 
+        k1, k2, k3 = jr.split(key, 3)
+
         batch_of_indices = get_cells_indices(batch_of_descriptors, self.centroids)
 
         num_centroids = self.centroids.shape[0]
 
-        current_fitnesses = self.fitnesses[batch_of_indices]
+        current_fitnesses = jnp.where(jr.bernoulli(k1, self.replace_probability, (num_centroids,)), -jnp.inf,  self.fitnesses)[batch_of_indices]
+
         addition_condition = batch_of_fitnesses >= current_fitnesses
 
         addition_condition = do_hierarchical_selection(addition_condition, 
                                                        jnp.stack([batch_of_fitnesses,
-                                                                  jr.uniform(key, batch_of_fitnesses.shape)], axis=0),
+                                                                  jr.uniform(k2, batch_of_fitnesses.shape)], axis=0),
                                                        batch_of_indices,
                                                        num_centroids)
 
@@ -173,8 +181,12 @@ class MapElitesRepertoire(Repertoire):
                                          self.parents_infos,
                                          batch_of_parents_infos)
         
+        new_ages = jnp.where(~jnp.isinf(new_fitnesses), (self.genotype_infos.age+1).at[batch_of_indices].set(1), 0)
+        new_fitnesses = jnp.where(new_ages>self.max_age, -jnp.inf, new_fitnesses)
+        new_fitnesses = jnp.where(jr.bernoulli(k3, self.extinction_probability, new_fitnesses.shape), -jnp.inf, new_fitnesses)
+
         new_genotype_infos = GenotypeInfos(generation=self.genotype_infos.generation.at[batch_of_indices].set(batch_of_parents_infos.infos.generation+1),
-                                           age=jnp.where(~jnp.isinf(new_fitnesses), (self.genotype_infos.age+1).at[batch_of_indices].set(1), 0))
+                                           age=new_ages)
 
         new_repertoire = self.replace(
             genotypes=new_repertoire_genotypes,
@@ -222,7 +234,14 @@ class MapElitesRepertoire(Repertoire):
         return repertoire
 
     @classmethod
-    def init_default(cls, genotype, centroids, task_extra_score, **kwargs):
+    def init_default(cls, 
+                     genotype, 
+                     centroids, 
+                     task_extra_score, 
+                     max_age: int|float=1e10,
+                     replace_probability: float=0.0,
+                     extinction_probability: float=0.0,
+                     **kwargs):
         num_centroids, B = centroids.shape
 
         # default fitness is -inf
@@ -264,5 +283,8 @@ class MapElitesRepertoire(Repertoire):
             step=step,
             niche_ids=ids,
             genotype_infos=default_genotype_infos,
+            max_age=max_age,
+            replace_probability=replace_probability,
+            extinction_probability=extinction_probability,
             **kwargs
         )
