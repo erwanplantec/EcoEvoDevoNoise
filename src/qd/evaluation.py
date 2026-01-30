@@ -10,7 +10,7 @@ from .mutation import MutationFunction
 
 from functools import partial
 
-def knn_diversity(xs: jax.Array, k: int=3):
+def knn_diversity(xs: jax.Array, k: int=16):
     dists = jnp.linalg.norm(xs[None]-xs[:,None], axis=-1) # n, n
     min_k, _ = jax.lax.approx_min_k(dists, k)
     return min_k.mean()
