@@ -1,8 +1,8 @@
 from jaxtyping import PyTree
+from numpy import exp
 
-from .mapelites import MapElitesRepertoire, ParentData as MEParentData, UpdateInfos, get_cells_indices
+from .mapelites import MapElitesRepertoire, ParentData as MEParentData, UpdateInfos
 from .spe_mapelites import SpecialisationRepertoire, SpeUpdateInfos, ParentData as SpeParentData
-from .stochastic_spe import StochasticSpecialisationRepertoire
 from .spe_mome import SpeMOME
 from .train import TrainState, Genotype
 
@@ -13,10 +13,13 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
                     repertoire_infos: UpdateInfos, parents_infos: MEParentData, fitness_offset: float=0.0):
     """"""
     repertoire = state.repertoire
+
     occupied = ~jnp.isinf(repertoire.fitnesses)
     nb_occupied = occupied.sum()
     coverage = nb_occupied / occupied.shape[0]
+
     qd_score = jnp.sum(jnp.where(occupied, repertoire.fitnesses+fitness_offset, 0.0))
+    exp_qd_score = jnp.sum(jnp.where(occupied, jnp.exp(repertoire.fitnesses), 0.0))
     best_fitness = jnp.max(repertoire.fitnesses)
     avg_fitness = qd_score / nb_occupied
     nb_genotypes_added = repertoire_infos.added.sum()
@@ -38,6 +41,7 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
     metrics = {
         "coverage": coverage, 
         "qd_score": qd_score,
+        "exp_qd_score": exp_qd_score,
         "avg_fitness": avg_fitness, 
         "best_fitness": best_fitness, 
         "nb_genotypes_added": nb_genotypes_added,

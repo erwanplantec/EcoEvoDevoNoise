@@ -17,13 +17,22 @@ def knn_diversity(xs: jax.Array, k: int=3):
 
 def describe_distribution(xs: jax.Array):
     mean = xs.mean(axis=0)
-    var = jnp.var(xs, axis=0).mean()
-    mean_var = jnp.mean(var)
+    
+    # dimensionality
+    n, d = xs.shape
+    k = min(n, d)
+    S = jnp.linalg.svd(xs-jnp.mean(xs, axis=0, keepdims=True), full_matrices=False, compute_uv=False)
+    explained_var = (S**2) / (k - 1)
+    total_var = explained_var.sum()
+    explained_var_ratio = explained_var / total_var
+    # estimate dimensionality by taking 
+    dimensionality_metric = jnp.sum(jnp.linspace(0, 1, k) * explained_var_ratio)
+
     return {
         "mean": mean, 
-        "var": var, 
+        "var": total_var, 
         "knn_diversity": knn_diversity(xs), 
-        "mean_var": mean_var
+        "dimensionality": dimensionality_metric
     }
 
 def eval_developmental_distribution(genotype: Genotype, key: jax.Array, infos: PyTree, k: int, task: Task)->dict:
