@@ -5,10 +5,14 @@ nb_centroids: 512
 nb_init_genotypes: 16
 
 policy:
-  which: "hypernet"
-  latent_dims: 2
-  latent_distribution: "lognormal"
-  sigma: 0.05
+  which: "neuron_nca"
+  size: 16
+  synapse_channels: 8
+  nb_wiring_rules: 4
+  extra_channels: 8
+  update_layers: 2
+  dev_steps: 16
+  perception_channels: 57
 
 task: 
   which: "kpx"

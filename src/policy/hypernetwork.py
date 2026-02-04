@@ -42,7 +42,7 @@ class SimpleHyperNetworkPolicy(CTRNNPolicy):
 class HyperNetworkPolicy(CTRNNPolicy):
     # ---
     network: nn.Sequential
-    tau: jax.Array
+    logtau: jax.Array
     bias: jax.Array
     sigma: float|jax.Array
     latent_dims: int
@@ -71,13 +71,13 @@ class HyperNetworkPolicy(CTRNNPolicy):
             nn.ConvTranspose2d(4, 1, 2, 2, key=k6), #32
             lambda x, key: final_act_fn(x)
         ])
-        self.tau = jr.uniform(k8, (32,), minval=0.01, maxval=1.0)
+        self.logtau = jr.normal(k8, (32,))
         self.bias = jr.normal(k9, (32,))
     # ---
     def init(self, key: jax.Array, outer_infos: PyTree) -> PolicyState:
         z = self.sample_latent(key)
         w = self.network(z)[0,...]
-        tau = jnp.clip(self.tau, 0.01, jnp.inf)
+        tau = jnp.exp(self.logtau) + 1e-3
         gain = jnp.ones_like(tau)
         return CTRNN(v=jnp.zeros_like(tau), W=w, b=self.bias, mask=jnp.ones(tau.shape, dtype=bool), tau=tau, gain=gain)
     # ---
@@ -104,7 +104,7 @@ class PlasticHyperNetworkPolicy(HyperNetworkPolicy):
         z_mean, z_logsigma = jnp.split(self.W(e), 2, axis=-1)
         z = jr.normal(key, z_mean.shape) * jnp.exp(z_logsigma) + z_mean
         w = self.network(z)[0,...]
-        tau = jnp.clip(self.tau, 0.01, jnp.inf)
+        tau = jnp.exp(self.logtau) + 1e-3
         gain = jnp.ones_like(tau)
         return CTRNN(v=jnp.zeros_like(tau), W=w, b=self.bias, mask=jnp.ones(tau.shape, dtype=bool), tau=tau, gain=gain)
     # ---

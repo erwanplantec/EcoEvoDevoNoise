@@ -60,7 +60,7 @@ class CTRNNPolicy(Policy):
                  dt=0.1, 
                  T=1.0, 
                  activation_fn=jnn.tanh):
-        self.activation_fn = activation_fn
+        self.activation_fn = getattr(jnn, activation_fn) if isinstance(activation_fn, str) else activation_fn 
         self.dt = dt
         self.iters = int(T//dt)
     # ---

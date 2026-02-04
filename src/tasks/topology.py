@@ -38,10 +38,10 @@ class TopologyTask(Task):
         self.description_fn = lambda net, key: jnp.asarray([METRICS[m](net, k) for m, k in zip(description_metrics, jr.split(key,len(description_metrics)))])
         self.fitness_fn = METRICS[fitness_metric]
     # ---
-    def eval(self, policy_prms: PyTree, key: jax.Array):
+    def eval(self, policy_prms: PyTree, key: jax.Array, outer_infos: PyTree):
         key_init, key_metrics, key_fit = jr.split(key, 3)
         policy = self.prms_to_policy(policy_prms)
-        net = policy.init(key_init)
+        net = policy.init(key_init, outer_infos)
         descr = self.description_fn(net, key_metrics)
         fit = self.fitness_fn(net, key_fit)
         return fit, descr, None

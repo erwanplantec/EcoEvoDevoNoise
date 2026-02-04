@@ -16,25 +16,20 @@ def knn_diversity(xs: jax.Array, k: int=16):
     return min_k.mean()
 
 def describe_distribution(xs: jax.Array):
-    mean = xs.mean(axis=0)
+    metrics = {}
+    metrics["mean"] =  xs.mean(axis=0)
     s_scores = compute_specialisation(xs)
-    # dimensionality
-    n, d = xs.shape
-    k = min(n, d)
-    S = jnp.linalg.svd(xs-mean, full_matrices=False, compute_uv=False)
-    explained_var = (S**2) / (k - 1)
-    total_var = explained_var.sum()
-    explained_var_ratio = explained_var / total_var
-    # estimate dimensionality by taking 
-    dimensionality_metric = jnp.sum(jnp.linspace(0, 1, k) * explained_var_ratio)
+    metrics["avg_s_score"] = jnp.mean(s_scores)
+    metrics["min_s_score"] = jnp.min(s_scores)
+    metrics["max_s_score"] = jnp.max(s_scores)
+    
+    var = jnp.var(xs, axis=0)
+    metrics["total_var"] = var.sum()
+    for k in [3, 8, 16, 32, xs.shape[0]]:
+        if k < xs.shape[0]:
+            metrics[f"avg_knn_div (k={k})"] = knn_diversity(xs, k)
 
-    return {
-        "avg_s_score": jnp.mean(s_scores),
-        "mean": mean, 
-        "var": total_var, 
-        "knn_diversity": knn_diversity(xs), 
-        "dimensionality": dimensionality_metric
-    }
+    return metrics
 
 def eval_developmental_distribution(genotype: Genotype, key: jax.Array, infos: PyTree, k: int, task: Task)->dict:
     keys = jr.split(key, k)
