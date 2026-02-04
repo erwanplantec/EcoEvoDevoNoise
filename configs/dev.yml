@@ -33,8 +33,8 @@ mutation:
   mut_rate: 1.0
 
 evaluation:
-  sample_size: 64
-  K: 8
+  sample_size: 2
+  K: 2
 
 
 

@@ -5,32 +5,32 @@ import jax.random as jr
 from jaxtyping import PyTree
 import wandb
 from jax.experimental import io_callback
-
-class Logger(ABC):
-	@abstractmethod
-	def init(self, *args, **kwargs):
-		raise NotImplementedError()
-	@abstractmethod
-	def log(self, data: PyTree):
-		raise NotImplementedError()
-	@abstractmethod
-	def finish(self, *args, **kwargs):
-		raise NotImplementedError()
+from typing import Callable
 
 def _wandb_clbk(data, **kwargs):
 	wandb.log(data, **kwargs)
 	return jnp.zeros(())
 
-class WandbLogger(Logger):
+class WandbLogger:
 
-	def __init__(self, project_name: str):
+	def __init__(self, eval_fn: Callable, project_name: str,
+	             evaluation_frequency: int=1):
 		self.project_name = project_name
+		self.eval_fn = eval_fn
+		self.evaluation_frequency = evaluation_frequency
 
 	def init(self, config, **kwargs):
 		wandb.init(project=self.project_name, config=config, **kwargs)
 
-	def log(self, data, **kwargs):
-		io_callback(_wandb_clbk, jnp.zeros(()), data, **kwargs,)
+	def log(self, metrics, state,  key):
+		log_clbk = lambda data: io_callback(_wandb_clbk, jnp.zeros(()), data)
+		def eval_and_log(state, key):
+			eval_data = self.eval_fn(state, key)
+			return log_clbk({**metrics, **eval_data})
+		jax.lax.cond((state.steps%self.evaluation_frequency)==0,
+		             lambda s, k: eval_and_log(s, k),
+		             lambda s, k: log_clbk({**metrics}),
+		             state, key)
 
 	def finish(self, *args, **kwargs):
 		wandb.finish()

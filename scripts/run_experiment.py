@@ -78,17 +78,12 @@ def run(cfg: dict,
         nb_seeds: int=1,
         log: bool|int=False,
         project: str="ednn",
+        eval_freq: int=1,
         data_ckpt_freq: int=-1,
         full_ckpt_freq: int=-1,
         sampling_freq: int=-1,
         sampling_size: int=16):
 
-    if log:
-        logger = WandbLogger(project)
-        group = generate_id() 
-    else: 
-        logger = None
-        group = None
 
     # 1. define repertoire and mutation function
     repertoire_cls, mutation_fn, centroids = make_algo(cfg)
@@ -104,6 +99,13 @@ def run(cfg: dict,
     intervention_fn = make_intervention_fn(cfg)
 
     evaluation_fn = make_evaluation_fn(cfg, task, mutation_fn, intervention_fn) #type:ignore
+
+    if log:
+        logger = WandbLogger(evaluation_fn, project, evaluation_frequency=eval_freq)
+        group = generate_id() 
+    else: 
+        logger = None
+        group = None
 
     KEY = jr.key(random_seed)
     keys = jr.split(KEY, nb_seeds)
@@ -166,7 +168,6 @@ def run(cfg: dict,
                                  K=cfg["K"],
                                  nb_init_genotypes=cfg.get("nb_init_genotypes", cfg["N"]),
                                  metrics_fn=metrics_fn,
-                                 evaluation_fn=evaluation_fn,
                                  intervention_fn=intervention_fn,
                                  logger=logger, 
                                  train_steps=cfg["train_steps"],
@@ -277,6 +278,7 @@ if __name__ == '__main__':
     parser.add_argument("-fcf", "--full_ckpt_frequency", type=int, default=-1)
     parser.add_argument("-sf", "--sample_frequency", type=int, default=-1)
     parser.add_argument("-ss", "--sample_size", type=int, default=16)
+    parser.add_argument("-ef", "--eval_frequency", type=int, default=1)
 
     args = parser.parse_args()	
     cfg = load_cfg(args.cfg_file)

@@ -13,7 +13,7 @@ from .mapelites import MapElitesRepertoire
 from ..intervention import Intervention
 from ..tasks.core import Task
 from ..policy import Policy
-from ..log import Logger
+from ..log import WandbLogger
 
 type RNGKey=jax.Array
 type Genotype=PyTree
@@ -35,12 +35,11 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                   centroids: jax.Array,
                   *,
                   metrics_fn: Callable|None=None,
-                  evaluation_fn: Callable|None=None,
                   intervention_fn: Intervention|None=None,
                   nb_devices: int|None=None,
                   nb_init_genotypes: int|None=None,
                   mutation_fn_is_batched: bool=False,
-                  logger: Logger|None=None,
+                  logger: WandbLogger|None=None,
                   ckpt_fn: Callable[[TrainState],None]|None=None,
                   return_trace: bool=False,
                   verbose: bool=False,
@@ -99,15 +98,9 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         else:
             metrics = None
 
-        if evaluation_fn is not None:
-            eval_data = evaluation_fn(state, key_eval)
-        else:
-            eval_data = None
-   
-        data = {"metrics": metrics, "eval": eval_data}
 
         if logger is not None:
-            logger.log(data)
+            logger.log(metrics, state, key_eval)
 
         if ckpt_fn is not None:
             ckpt_fn(state)
@@ -115,7 +108,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         if verbose:
             jax.debug.print("\n".join([f"{k}: {v}" for k, v in metrics.items()])) #type:ignore
 
-        aux = data if return_trace else None
+        aux = metrics if return_trace else None
 
         return state, aux
 
