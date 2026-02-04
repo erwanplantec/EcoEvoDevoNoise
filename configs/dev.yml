@@ -15,17 +15,16 @@ policy:
   perception_channels: 57
 
 task: 
-  which: "kpx"
-  map: "empty"
-  interface: "direct"
-  fitness: "rand_lognormal"
-  action_noise: 0.1
+  which: "topo"
+  description_metrics: ["diversity", "wl2"]
+  fitness_metric: "size"
 
 repertoire:
-  which: "me"
+  which: "implicit_me"
   max_age: 1
   replace_probability: 0.0
   extinction_probability: 0.0
+  exponent: 1.0
 
 mutation: 
   which: "continuous"

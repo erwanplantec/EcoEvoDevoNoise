@@ -73,6 +73,8 @@ class NCA(eqx.Module):
         X = self.update_model(X, P)
         return X
 
+class NeuronNCAState(CTRNN):
+    s: jax.Array
 
 class NeuronNCA(CTRNNPolicy):
     # ------------------------------------------------------------------
@@ -100,7 +102,7 @@ class NeuronNCA(CTRNNPolicy):
         self.synapse_channels = synapse_channels
         self.alpha = alpha
     # ------------------------------------------------------------------
-    def init(self, key: jax.Array, outer_infos: PyTree) -> CTRNN:
+    def init(self, key: jax.Array, outer_infos: PyTree) -> NeuronNCAState:
         x_axis = jnp.linspace(0, 1, self.size)[None, None].repeat(self.size, 1)
         y_axis = jnp.linspace(0, 1, self.size)[None, :, None].repeat(self.size, 2)
         X_init = jnp.concatenate([
@@ -124,7 +126,8 @@ class NeuronNCA(CTRNNPolicy):
         bias = other_channels[0].reshape(-1)
         tau = jnp.clip(jnn.sigmoid(other_channels[1]).reshape(-1), 0.03, 1.0)
         mask = other_channels[2].reshape(-1) > self.alpha 
-        return CTRNN(v=jnp.zeros_like(tau), W=W, tau=tau, gain=jnp.ones_like(tau), b=bias, mask=mask)
+        W = W*mask[None]*mask[:,None]
+        return NeuronNCAState(v=jnp.zeros_like(tau), W=W, tau=tau, gain=jnp.ones_like(tau), b=bias, mask=mask, s=X_final.reshape(X_final.shape[0], -1).T)
 
 
 

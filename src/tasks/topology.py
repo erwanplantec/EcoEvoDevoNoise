@@ -26,6 +26,8 @@ METRICS = {
     "density":       lambda net, key: jnp.mean((net.W*(net.mask[None]*net.mask[:,None])) != 0.0),
     "left_neurons":  lambda net, key: jnp.sum(net.x[:,0]*net.mask<-0.5) / net.mask.shape[0],
     "right_neurons": lambda net, key: jnp.sum(net.x[:,0]*net.mask>0.5) / net.mask.shape[0],
+    "wl2":           lambda net, key: jnp.sum(net.W**2),
+    "wl1":           lambda net, key: jnp.sum((net.W**2) > 0.0),
     "diversity":     lambda net, key: jnp.mean(
         jax.vmap(partial(continuous_entropy, mask=net.mask, vmin=0.0, vmax=1.0), in_axes=1)(net.s)
     )

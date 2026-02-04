@@ -95,6 +95,9 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
                      genotype, 
                      centroids, 
                      task_extra_score,
+                     max_age: int|float=100000, 
+                     replace_probability=0.0,
+                     extinction_probability=0.0,
                      exponent: float=1.0,
                      **kwargs):
         num_centroids, B = centroids.shape
@@ -133,6 +136,9 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
             step=jnp.zeros((), dtype=jnp.uint32),
             niche_ids=jnp.arange(num_centroids, dtype=jnp.uint32),
             genotype_infos=default_genotype_infos,
+            max_age=max_age,
+            replace_probability=replace_probability,
+            extinction_probability=extinction_probability,
             exponent=exponent,
         )
 
