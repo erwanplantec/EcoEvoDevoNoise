@@ -220,6 +220,7 @@ class MapElitesRepertoire(Repertoire):
         N, *_, B = batch_of_descriptors.shape
 
         take_one = lambda tree: jax.tree.map(lambda x: x[0], tree)
+
         repertoire = cls.init_default(genotype=take_one(batch_of_genotypes),
                                       centroids=centroids, 
                                       task_extra_score=take_one(take_one(task_extra_scores)),
@@ -231,6 +232,7 @@ class MapElitesRepertoire(Repertoire):
                                        batch_of_task_extra_scores=task_extra_scores,
                                        batch_of_parents_infos=pytree_repeat(ParentData.default(), N),
                                        key=key)
+
         return repertoire
 
     @classmethod

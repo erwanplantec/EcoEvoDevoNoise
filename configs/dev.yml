@@ -1,5 +1,5 @@
 N: 8
-K: 1
+K: 3
 train_steps: 8
 nb_centroids: 512
 nb_init_genotypes: 16
@@ -11,13 +11,17 @@ policy:
   nb_wiring_rules: 4
   extra_channels: 8
   update_layers: 2
-  dev_steps: 16
+  dev_steps: 1
   perception_channels: 57
 
-task: 
-  which: "topo"
-  description_metrics: ["diversity", "wl2"]
-  fitness_metric: "size"
+task:
+  which: "kpx"
+  map: "standard"
+  interface: "direct"
+  fitness: "energy"
+  make_quad: false
+  lasers_topo: "front"
+  nb_lasers: 5
 
 repertoire:
   which: "implicit_me"
@@ -32,7 +36,7 @@ mutation:
   mut_rate: 1.0
 
 evaluation:
-  sample_size: 2
+  sample_size: 4
   K: 2
 
 

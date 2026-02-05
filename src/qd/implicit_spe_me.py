@@ -63,83 +63,83 @@ class ImplicitSpecialisationMapElites(MapElitesRepertoire):
                                       step=new_me_repertoire.step)
         return new_repertoire, update_infos
     # ---
-    @classmethod
-    def init(cls, 
-             batch_of_genotypes, 
-             batch_of_fitnesses, 
-             batch_of_descriptors, 
-             centroids, 
-             batch_of_task_extra_scores, 
-             key,
-             exponent: float=1.0,
-             **kwargs):
+    # @classmethod
+    # def init(cls, 
+    #          batch_of_genotypes, 
+    #          batch_of_fitnesses, 
+    #          batch_of_descriptors, 
+    #          centroids, 
+    #          batch_of_task_extra_scores, 
+    #          key,
+    #          exponent: float=1.0,
+    #          **kwargs):
 
-        task_extra_scores = {} if batch_of_task_extra_scores is None else batch_of_task_extra_scores
-        N, *_, B = batch_of_descriptors.shape
+    #     task_extra_scores = {} if batch_of_task_extra_scores is None else batch_of_task_extra_scores
+    #     N, *_, B = batch_of_descriptors.shape
 
-        take_one = lambda tree: jax.tree.map(lambda x: x[0], tree)
-        repertoire = cls.init_default(genotype=take_one(batch_of_genotypes),
-                                      centroids=centroids, 
-                                      task_extra_score=take_one(task_extra_scores),
-                                      exponent=exponent)
-        repertoire, _ = repertoire.add(batch_of_genotypes=batch_of_genotypes,
-                                       batch_of_fitnesses=batch_of_fitnesses,
-                                       batch_of_descriptors=batch_of_descriptors,
-                                       batch_of_task_extra_scores=task_extra_scores,
-                                       batch_of_parents_infos=pytree_repeat(ParentData.default(), N),
-                                       key=key)
-        return repertoire
+    #     take_one = lambda tree: jax.tree.map(lambda x: x[0], tree)
+    #     repertoire = cls.init_default(genotype=take_one(batch_of_genotypes),
+    #                                   centroids=centroids, 
+    #                                   task_extra_score=take_one(task_extra_scores),
+    #                                   exponent=exponent)
+    #     repertoire, _ = repertoire.add(batch_of_genotypes=batch_of_genotypes,
+    #                                    batch_of_fitnesses=batch_of_fitnesses,
+    #                                    batch_of_descriptors=batch_of_descriptors,
+    #                                    batch_of_task_extra_scores=task_extra_scores,
+    #                                    batch_of_parents_infos=pytree_repeat(ParentData.default(), N),
+    #                                    key=key)
+    #     return repertoire
     # ---
-    @classmethod
-    def init_default(cls, 
-                     genotype, 
-                     centroids, 
-                     task_extra_score,
-                     max_age: int|float=100000, 
-                     replace_probability=0.0,
-                     extinction_probability=0.0,
-                     exponent: float=1.0,
-                     **kwargs):
-        num_centroids, B = centroids.shape
+    # @classmethod
+    # def init_default(cls, 
+    #                  genotype, 
+    #                  centroids, 
+    #                  task_extra_score,
+    #                  max_age: int|float=100000, 
+    #                  replace_probability=0.0,
+    #                  extinction_probability=0.0,
+    #                  exponent: float=1.0,
+    #                  **kwargs):
+    #     num_centroids, B = centroids.shape
 
-        # default fitness is -inf
-        default_fitnesses = -jnp.inf * jnp.ones(shape=num_centroids)
+    #     # default fitness is -inf
+    #     default_fitnesses = -jnp.inf * jnp.ones(shape=num_centroids)
 
-        # default genotypes is all 0
-        default_genotypes = jax.tree_util.tree_map(
-            lambda x: jnp.zeros(shape=(num_centroids,) + x.shape, dtype=x.dtype),
-            genotype,
-        )
+    #     # default genotypes is all 0
+    #     default_genotypes = jax.tree_util.tree_map(
+    #         lambda x: jnp.zeros(shape=(num_centroids,) + x.shape, dtype=x.dtype),
+    #         genotype,
+    #     )
 
-        # default descriptor is all zeros
-        default_descriptors = jnp.zeros_like(centroids)
+    #     # default descriptor is all zeros
+    #     default_descriptors = jnp.zeros_like(centroids)
 
-        default_niche_infos = pytree_repeat(NicheInfos.default(), num_centroids
-                                            )
-        default_task_extra_scores = jax.tree.map(
-            lambda x: jnp.zeros((num_centroids, *x.shape)),
-            task_extra_score
-        )
+    #     default_niche_infos = pytree_repeat(NicheInfos.default(), num_centroids
+    #                                         )
+    #     default_task_extra_scores = jax.tree.map(
+    #         lambda x: jnp.zeros((num_centroids, *x.shape)),
+    #         task_extra_score
+    #     )
 
-        default_parents_infos = pytree_repeat(ParentData.default(), num_centroids)
+    #     default_parents_infos = pytree_repeat(ParentData.default(), num_centroids)
 
-        default_genotype_infos = pytree_repeat(GenotypeInfos.default(), num_centroids)
+    #     default_genotype_infos = pytree_repeat(GenotypeInfos.default(), num_centroids)
     
-        return cls(
-            genotypes=default_genotypes,
-            fitnesses=default_fitnesses,
-            descriptors=default_descriptors,
-            centroids=centroids,
-            task_extra_scores=default_task_extra_scores,
-            parents_infos=default_parents_infos,
-            niche_infos=default_niche_infos,
-            step=jnp.zeros((), dtype=jnp.uint32),
-            niche_ids=jnp.arange(num_centroids, dtype=jnp.uint32),
-            genotype_infos=default_genotype_infos,
-            max_age=max_age,
-            replace_probability=replace_probability,
-            extinction_probability=extinction_probability,
-            exponent=exponent,
-        )
+    #     return cls(
+    #         genotypes=default_genotypes,
+    #         fitnesses=default_fitnesses,
+    #         descriptors=default_descriptors,
+    #         centroids=centroids,
+    #         task_extra_scores=default_task_extra_scores,
+    #         parents_infos=default_parents_infos,
+    #         niche_infos=default_niche_infos,
+    #         step=jnp.zeros((), dtype=jnp.uint32),
+    #         niche_ids=jnp.arange(num_centroids, dtype=jnp.uint32),
+    #         genotype_infos=default_genotype_infos,
+    #         max_age=max_age,
+    #         replace_probability=replace_probability,
+    #         extinction_probability=extinction_probability,
+    #         exponent=exponent,
+    #     )
 
 
