@@ -229,7 +229,8 @@ def main(cfg: dict,
          data_ckpt_freq: int=-1,
          full_ckpt_freq: int=-1,
          sampling_freq: int=-1,
-         sampling_size: int=16):
+         sampling_size: int=16,
+         eval_freq: int=1):
     
     iterates_on = cfg.get("iterates_on", None)
     np.random.seed(random_seed)
@@ -257,7 +258,16 @@ def main(cfg: dict,
             for step in cfg_path[:-1]:
                 _cfg = _cfg[step]
             _cfg[cfg_path[-1]] = value
-            run(cfg, random_seed, nb_seeds, log, project, data_ckpt_freq, full_ckpt_freq, sampling_freq, sampling_size)
+            run(cfg=cfg, 
+                random_seed=random_seed, 
+                nb_seeds=nb_seeds, 
+                log=log, 
+                project=project, 
+                data_ckpt_freq=data_ckpt_freq, 
+                full_ckpt_freq=full_ckpt_freq, 
+                sampling_freq=sampling_freq, 
+                sampling_size=sampling_size,
+                eval_freq=eval_freq)
 
     elif isinstance(iterates_on, list): #do grid exploration
         
@@ -290,4 +300,5 @@ if __name__ == '__main__':
          data_ckpt_freq=args.data_ckpt_frequency, 
          full_ckpt_freq=args.full_ckpt_frequency,
          sampling_freq=args.sample_frequency,
-         sampling_size=args.sample_size)
+         sampling_size=args.sample_size,
+         eval_freq=args.eval_frequency)
