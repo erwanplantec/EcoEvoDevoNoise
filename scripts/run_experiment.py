@@ -236,7 +236,16 @@ def main(cfg: dict,
     np.random.seed(random_seed)
 
     if iterates_on is None:
-        run(cfg, random_seed, nb_seeds, log, project, data_ckpt_freq, full_ckpt_freq, sampling_freq, sampling_size)
+        run(cfg=cfg, 
+            random_seed=random_seed, 
+            nb_seeds=nb_seeds, 
+            log=log, 
+            project=project, 
+            data_ckpt_freq=data_ckpt_freq, 
+            full_ckpt_freq=full_ckpt_freq, 
+            sampling_freq=sampling_freq, 
+            sampling_size=sampling_size,
+            eval_freq=eval_freq)
 
     elif isinstance(iterates_on, str):
         cfg_path = iterates_on.split(".")
@@ -258,7 +267,7 @@ def main(cfg: dict,
             for step in cfg_path[:-1]:
                 _cfg = _cfg[step]
             _cfg[cfg_path[-1]] = value
-            run(cfg=cfg, 
+            run(cfg=_cfg, 
                 random_seed=random_seed, 
                 nb_seeds=nb_seeds, 
                 log=log, 
