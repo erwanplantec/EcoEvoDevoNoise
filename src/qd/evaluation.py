@@ -11,12 +11,11 @@ from .mutation import MutationFunction
 from functools import partial
 
 def hausdorff_distance(u: jax.Array, v: jax.Array):
-    dists = jnp.linalg.norm(u[:,None]-v[None]) # dU,dV
+    dists = jnp.linalg.norm(u[:,None]-v[None], axis=-1) # dU,dV
     h_uv = jnp.max(jnp.min(dists, axis=1))
     h_vu = jnp.max(jnp.min(dists, axis=0)) 
     H = jnp.maximum(h_uv, h_vu)
     return H
-
 
 def knn_diversity(xs: jax.Array, k: int=16):
     dists = jnp.linalg.norm(xs[None]-xs[:,None], axis=-1) # n, n
