@@ -10,6 +10,14 @@ from .mutation import MutationFunction
 
 from functools import partial
 
+def hausdorff_distance(u: jax.Array, v: jax.Array):
+    dists = jnp.linalg.norm(u[:,None]-v[None]) # dU,dV
+    h_uv = jnp.max(jnp.min(dists, axis=1))
+    h_vu = jnp.max(jnp.min(dists, axis=0)) 
+    H = jnp.maximum(h_uv, h_vu)
+    return H
+
+
 def knn_diversity(xs: jax.Array, k: int=16):
     dists = jnp.linalg.norm(xs[None]-xs[:,None], axis=-1) # n, n
     min_k, _ = jax.lax.approx_min_k(dists, k)
@@ -31,7 +39,7 @@ def describe_distribution(xs: jax.Array):
 
     return metrics
 
-def eval_developmental_distribution(genotype: Genotype, key: jax.Array, infos: PyTree, k: int, task: Task)->dict:
+def eval_developmental_distribution(genotype: Genotype, key: jax.Array, infos: PyTree, k: int, task: Task)->tuple[dict,jax.Array]:
     keys = jr.split(key, k)
     fitnesses, descriptors, task_infos =  jax.vmap(task.eval, in_axes=(None,0,None))(genotype, keys, infos) 
     behavioural_distribution_metrics = describe_distribution(descriptors)
@@ -40,16 +48,18 @@ def eval_developmental_distribution(genotype: Genotype, key: jax.Array, infos: P
         phenotypic_distribution_metrics = describe_distribution(phenotypes)
     else:
         phenotypic_distribution_metrics = {}
-    return {
+    return ({
         "avg_fitness": jnp.mean(fitnesses),
         "min_fitness": jnp.min(fitnesses),
         "max_fitness": jnp.max(fitnesses),
         "var_fitness": jnp.var(fitnesses),
         **{f"B:{k}": v for k, v in behavioural_distribution_metrics.items()},
         **{f"P: {k}": v for k, v in phenotypic_distribution_metrics.items()}
-    }
+        }, 
+        descriptors
+    )
 
-def eval_mutational_distribution(genotype: Genotype, key: jax.Array, infos: PyTree, k: int, task: Task, mutation_fn: MutationFunction)->dict:
+def eval_mutational_distribution(genotype: Genotype, key: jax.Array, infos: PyTree, k: int, task: Task, mutation_fn: MutationFunction)->tuple[dict,jax.Array]:
     key_mutate, key_eval = jr.split(key, 2)
     mutants = jax.vmap(mutation_fn, in_axes=(None, 0))(genotype, jr.split(key_mutate, k))
     fitnesses, descriptors, task_infos =  jax.vmap(task.eval, in_axes=(0,0,None))(mutants, jr.split(key_eval, k), infos)
@@ -59,14 +69,16 @@ def eval_mutational_distribution(genotype: Genotype, key: jax.Array, infos: PyTr
         phenotypic_distribution_metrics = describe_distribution(phenotypes)
     else:
         phenotypic_distribution_metrics = {}
-    return {
+    return ({
         "avg_fitness": jnp.mean(fitnesses),
         "min_fitness": jnp.min(fitnesses),
         "max_fitness": jnp.max(fitnesses),
         "var_fitness": jnp.var(fitnesses),
         **{f"B:{k}": v for k, v in behavioural_distribution_metrics.items()},
         **{f"P:{k}": v for k, v in phenotypic_distribution_metrics.items()}
-    }
+        },
+        descriptors
+    )
 
 def reduce_metrics(metrics: dict):
     avg_metrics = {f"{k} (avg)": jnp.mean(v) for k, v in metrics.items()}
@@ -92,12 +104,15 @@ def make_evaluation_fn(cfg, task: Task, mutation_fn: MutationFunction, intervent
         key_select, key_eval, key_eval_mut = jr.split(key, 3)
         sample = state.repertoire.select(key_select, sample_size)
         
-        developmental_metrics = _eval_developmental(sample.genotypes, jr.split(key_eval, sample_size), None)
-        mutational_metrics = _eval_mutational(sample.genotypes, jr.split(key_eval_mut, sample_size), None)
+        developmental_metrics, developmetal_samples = _eval_developmental(sample.genotypes, jr.split(key_eval, sample_size), None)
+        mutational_metrics, mutational_samples = _eval_mutational(sample.genotypes, jr.split(key_eval_mut, sample_size), None)
+
+        H_mutational_developmental = jax.vmap(hausdorff_distance)(developmetal_samples, mutational_samples)
 
         evaluation_metrics = {
             **{f"DM:{k}": v for k, v in mutational_metrics.items()},
-            **{f"D:{k}": v for k, v in developmental_metrics.items()}
+            **{f"D:{k}": v for k, v in developmental_metrics.items()},
+            "H_MD": H_mutational_developmental
         }
 
         return reduce_metrics(evaluation_metrics)
