@@ -30,8 +30,8 @@ def describe_distribution(xs: jax.Array):
     metrics["min_s_score"] = jnp.min(s_scores)
     metrics["max_s_score"] = jnp.max(s_scores)
     
-    var = jnp.var(xs, axis=0)
-    metrics["total_var"] = var.sum()
+    var = jnp.std(xs, axis=0)
+    metrics["total_var"] = var.mean()
     for k in [3, 8, 16, 32, xs.shape[0]]:
         if k < xs.shape[0]:
             metrics[f"avg_knn_div (k={k})"] = knn_diversity(xs, k)
