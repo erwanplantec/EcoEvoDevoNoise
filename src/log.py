@@ -27,7 +27,7 @@ class WandbLogger:
 		def eval_and_log(state, key):
 			eval_data = self.eval_fn(state, key)
 			return log_clbk({**metrics, **eval_data})
-		jax.lax.cond((state.steps%self.evaluation_frequency)==0,
+		jax.lax.cond((state.steps-1%self.evaluation_frequency)==0,
 		             lambda s, k: eval_and_log(s, k),
 		             lambda s, k: log_clbk({**metrics}),
 		             state, key)
