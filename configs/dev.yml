@@ -5,14 +5,10 @@ nb_centroids: 512
 nb_init_genotypes: 16
 
 policy:
-  which: "neuron_nca"
-  size: 16
-  synapse_channels: 8
-  nb_wiring_rules: 4
-  extra_channels: 8
-  update_layers: 2
-  dev_steps: 1
-  perception_channels: 57
+  which: "hypernet"
+  sigma: 0.05
+  sigma_is_parameter: true
+  latent_dims: 2
 
 task:
   which: "kpx"
@@ -24,11 +20,10 @@ task:
   nb_lasers: 5
 
 repertoire:
-  which: "implicit_me"
+  which: "me"
   max_age: 1
   replace_probability: 0.0
   extinction_probability: 0.0
-  exponent: 1.0
 
 mutation: 
   which: "continuous"
