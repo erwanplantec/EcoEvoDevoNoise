@@ -400,8 +400,11 @@ dependencies = [
     { name = "jax" },
     { name = "jax", extra = ["cuda"], marker = "sys_platform != 'darwin'" },
     { name = "kheperax" },
+    { name = "networkx" },
     { name = "pandas" },
+    { name = "pydtmc" },
     { name = "qdax" },
+    { name = "seaborn" },
     { name = "wandb" },
 ]
 
@@ -433,9 +436,12 @@ requires-dist = [
     { name = "jax", extras = ["cuda"], marker = "sys_platform != 'darwin'", specifier = ">=0.5.3" },
     { name = "kheperax", specifier = ">=0.2.0" },
     { name = "matplotlib", marker = "extra == 'plotting'", specifier = ">=3.10.7" },
+    { name = "networkx", specifier = ">=3.6.1" },
     { name = "pandas", specifier = ">=2.3.3" },
     { name = "pandas", marker = "extra == 'data'", specifier = ">=2.3.3" },
+    { name = "pydtmc", specifier = ">=8.0.0" },
     { name = "qdax", specifier = ">=0.5.0" },
+    { name = "seaborn", specifier = ">=0.13.2" },
     { name = "seaborn", marker = "extra == 'plotting'", specifier = ">=0.13.2" },
     { name = "wandb", specifier = ">=0.22.2" },
     { name = "wandb", marker = "extra == 'log'", specifier = ">=0.22.2" },
@@ -1354,6 +1360,15 @@ wheels = [
 ]
 
 [[package]]
+name = "networkx"
+version = "3.6.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/6a/51/63fe664f3908c97be9d2e4f1158eb633317598cfa6e1fc14af5383f17512/networkx-3.6.1.tar.gz", hash = "sha256:26b7c357accc0c8cde558ad486283728b65b6a95d85ee1cd66bafab4c8168509", size = 2517025, upload-time = "2025-12-08T17:02:39.908Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9e/c9/b2622292ea83fbb4ec318f5b9ab867d0a28ab43c5717bb85b0a5f6b3b0a4/networkx-3.6.1-py3-none-any.whl", hash = "sha256:d47fbf302e7d9cbbb9e2555a0d267983d2aa476bac30e90dfbe5669bd57f3762", size = 2068504, upload-time = "2025-12-08T17:02:38.159Z" },
+]
+
+[[package]]
 name = "numpy"
 version = "2.3.4"
 source = { registry = "https://pypi.org/simple" }
@@ -1846,6 +1861,21 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/1e/29/b53a9ca6cd366bfc928823679c6a76c7a4c69f8201c0ba7903ad18ebae2f/pydantic_core-2.41.4-cp314-cp314t-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:5729225de81fb65b70fdb1907fcf08c75d498f4a6f15af005aabb1fdadc19dfa", size = 2041183, upload-time = "2025-10-14T10:22:08.812Z" },
     { url = "https://files.pythonhosted.org/packages/c7/3d/f8c1a371ceebcaf94d6dd2d77c6cf4b1c078e13a5837aee83f760b4f7cfd/pydantic_core-2.41.4-cp314-cp314t-win_amd64.whl", hash = "sha256:de2cfbb09e88f0f795fd90cf955858fc2c691df65b1f21f0aa00b99f3fbc661d", size = 1993542, upload-time = "2025-10-14T10:22:11.332Z" },
     { url = "https://files.pythonhosted.org/packages/8a/ac/9fc61b4f9d079482a290afe8d206b8f490e9fd32d4fc03ed4fc698214e01/pydantic_core-2.41.4-cp314-cp314t-win_arm64.whl", hash = "sha256:d34f950ae05a83e0ede899c595f312ca976023ea1db100cd5aa188f7005e3ab0", size = 1973897, upload-time = "2025-10-14T10:22:13.444Z" },
+]
+
+[[package]]
+name = "pydtmc"
+version = "8.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "matplotlib" },
+    { name = "networkx" },
+    { name = "numpy" },
+    { name = "scipy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/4e/c0/05086c41a89a91aedd7304c6a2fd56ab5be945bfee66aba2732d848f769f/PyDTMC-8.0.0.tar.gz", hash = "sha256:0e20eb9ba50f94f5c70a60202802edd6b3b3fda51162782f65908be383aa637a", size = 123165, upload-time = "2022-12-11T15:12:19.446Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/28/e6/ff7a5cd259f5ee69fb4ccf4e3a42c5ce4fd96ec271da83f63d0b4587ecec/PyDTMC-8.0.0-py3-none-any.whl", hash = "sha256:a79c3b88c41000ff9eb921ab1964bb57661da53e84a641328bde810240a2971b", size = 73362, upload-time = "2022-12-11T15:12:17.028Z" },
 ]
 
 [[package]]
