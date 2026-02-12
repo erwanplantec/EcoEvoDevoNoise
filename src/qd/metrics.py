@@ -54,8 +54,9 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 
     if hasattr(genotypes, "sigma"):
         if genotypes.sigma is not None:
-            metrics["avg_sigma"] = jnp.sum(jnp.clip(repertoire.genotypes.sigma, 1e-6))/nb_occupied
-            metrics["var_sigma"] = jnp.var(jnp.clip(repertoire.genotypes.sigma, 1e-6), where=occupied)
+            sigmas = jnp.where(occupied, jnp.clip(repertoire.genotypes.sigma, 1e-6), 0.0)
+            metrics["avg_sigma"] = jnp.sum(sigmas)/nb_occupied
+            metrics["var_sigma"] = jnp.var(sigmas, where=occupied)
 
     return metrics
 
