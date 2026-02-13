@@ -46,7 +46,7 @@ def make_policy(cfg: dict, has_evolvable_mutation_rate: bool=False):
             sigma_mut: jax.Array
             def __init__(self, *args, **kwargs):
                 super().__init__(*args, **kwargs)
-                self.sigma_mut = jnp.asarray(jnp.log(cfg["mutation"]["sigma_mut"]))
+                self.sigma_mut = jnp.asarray(cfg["mutation"]["sigma_mut"])
     else:
         policy_cls = _policy_cls
     policy = policy_cls(**get_kwargs(cfg["policy"]), key=jr.key(0))
