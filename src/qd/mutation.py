@@ -38,7 +38,7 @@ class EvolvableMutation(MutationFunction):
 		# ---
 		k1, k2 = jr.split(key)
 		flat_genotype, shaper = ravel_pytree(genotype)
-		mutation = jr.normal(k1, flat_genotype.shape)*jnp.exp(genotype.sigma_mut)
+		mutation = jr.normal(k1, flat_genotype.shape)*jnp.clip(genotype.sigma_mut, 1e-6)
 		mutation = mutation * jr.bernoulli(k2, p=self.mut_rate)
 		new_genotype = flat_genotype + mutation
 		return shaper(new_genotype)

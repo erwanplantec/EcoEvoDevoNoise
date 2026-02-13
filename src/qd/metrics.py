@@ -60,7 +60,7 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
 
     if hasattr(genotypes, "sigma_mut"):
         if genotypes.sigma_mut is not None:
-            sigmas = jnp.where(occupied, jnp.exp(repertoire.genotypes.sigma_mut), 0.0)
+            sigmas = jnp.where(occupied, jnp.clip(repertoire.genotypes.sigma_mut, 1e-6), 0.0)
             metrics["avg_sigma_mut"] = jnp.sum(sigmas)/nb_occupied
             metrics["var_sigma_mut"] = jnp.var(sigmas, where=occupied)
 

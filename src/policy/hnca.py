@@ -47,12 +47,49 @@ class UpdateModel(eqx.Module):
         else:
             self.final_activation_fn = getattr(jnn, final_activation_fn) if isinstance(final_activation_fn, str) else final_activation_fn
     # ------------------------------------------------------------------
-    def __call__(self, X: jax.Array, P: jax.Array):
+    def __call__(self, X: jax.Array, P: jax.Array, key: jax.Array|None=None):
         y = P
         for layer in self.layers:
             y = self.activation_fn(layer(y))
-        return X + self.final_activation_fn(y)
+        return X + 0.1 * self.final_activation_fn(y)
 
+class GRNUpdateModel(eqx.Module):
+    # ------------------------------------------------------------------
+    Wx: nn.Linear
+    Wy: nn.Linear
+    log_alphas: jax.Array
+    log_taus: jax.Array
+    biases: jax.Array
+    sigma: jax.Array|float
+    sigma_is_parameter: bool
+    dt: float
+    # ------------------------------------------------------------------
+    def __init__(self, channels: int, perception_channels: int, sigma: float, sigma_is_parameter: bool=False, dt: float=0.03, *, key: jax.Array):
+        k1, k2, k3, k4, k5 = jr.split(key, 5)
+        self.Wx = nn.Linear(channels, channels, use_bias=False, key=k1)
+        self.Wy = nn.Linear(perception_channels, channels, use_bias=False, key=k2)
+        self.log_alphas = jnp.log(jr.uniform(k3, (channels,), minval=1e-5, maxval=2.0))
+        self.log_taus = jnp.log(jr.uniform(k4, (channels,), minval=1e-5, maxval=2.0))
+        self.biases = jr.normal(k5, (channels,))
+        if sigma_is_parameter:
+            self.sigma = sigma
+        else:
+            self.sigma = jnp.log(jnp.asarray(sigma))
+        self.sigma_is_parameter = sigma_is_parameter
+        self.dt = dt
+    # ------------------------------------------------------------------
+    def __call__(self, X: jax.Array, P: jax.Array, key: jax.Array):
+        alphas = jnp.exp(self.log_alphas)
+        taus = jnp.exp(self.log_taus)
+        x = jax.vmap(jax.vmap(self.Wx, in_axes=-1), in_axes=-1)(X)
+        y = jax.vmap(jax.vmap(self.Wy, in_axes=-1), in_axes=-1)(P)
+        if self.sigma_is_parameter:
+            sigma = jnp.exp(self.sigma)
+        else:
+            sigma = self.sigma
+        dX = -alphas[:,None,None]*X + jnn.sigmoid(x + y + self.biases) + jr.normal(key, (X.shape))*sigma
+        X = jnp.clip(X + self.dt * (1/taus[:, None, None]) * dX, 0., 1.)
+        return X
 
 
 class NCA(eqx.Module):
@@ -68,9 +105,9 @@ class NCA(eqx.Module):
         self.perception_model = PerceptionModel(channels, perception_channels, 
                                                  key=key_perception, **perception_kws)
     # ------------------------------------------------------------------
-    def __call__(self, X: jax.Array):
+    def __call__(self, X: jax.Array, key: jax.Array):
         P = self.perception_model(X)
-        X = self.update_model(X, P)
+        X = self.update_model(X, P, key)
         return X
 
 class NeuronNCAState(CTRNN):
@@ -103,6 +140,7 @@ class NeuronNCA(CTRNNPolicy):
         self.alpha = alpha
     # ------------------------------------------------------------------
     def init(self, key: jax.Array, outer_infos: PyTree) -> NeuronNCAState:
+
         x_axis = jnp.linspace(0, 1, self.size)[None, None].repeat(self.size, 1)
         y_axis = jnp.linspace(0, 1, self.size)[None, :, None].repeat(self.size, 2)
         X_init = jnp.concatenate([
@@ -113,11 +151,11 @@ class NeuronNCA(CTRNNPolicy):
             jnp.zeros((self.channels-4, self.size, self.size))
         ], axis=0)
 
-        def _step(i, X):
-            X = self.nca(X)
-            return X
+        def _step(X, key):
+            X = self.nca(X, key)
+            return X, None
 
-        X_final = jax.lax.fori_loop(0, self.dev_steps, _step, X_init)
+        X_final, _ = jax.lax.scan(_step, X_init, jr.split(key, self.dev_steps))
         synapse_channels, other_channels = X_final[:self.synapse_channels], X_final[self.synapse_channels:]
         def _compute_rule(X, O):
             return X @ O @ X.T
