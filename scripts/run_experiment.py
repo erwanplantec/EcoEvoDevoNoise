@@ -38,9 +38,17 @@ def make_algo(cfg: dict):
 
     return repertoire_cls, mutation_fn, centroids
 
-def make_policy(cfg: dict):
+def make_policy(cfg: dict, has_evolvable_mutation_rate: bool=False):
     
-    policy_cls = POLICIES.get(cfg["policy"]["which"], None); assert policy_cls is not None
+    _policy_cls = POLICIES.get(cfg["policy"]["which"], None); assert _policy_cls is not None
+    if has_evolvable_mutation_rate:
+        class policy_cls(_policy_cls):
+            sigma_mut: jax.Array
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.sigma_mut = jnp.asarray(cfg["mutation"]["sigma_mut"])
+    else:
+        policy_cls = _policy_cls
     policy = policy_cls(**get_kwargs(cfg["policy"]), key=jr.key(0))
     policy_fctry = lambda key: eqx.filter(policy_cls(**get_kwargs(cfg["policy"]), key=key), eqx.is_array)
 
@@ -89,7 +97,7 @@ def run(cfg: dict,
     repertoire_cls, mutation_fn, centroids = make_algo(cfg)
 
     # 2. define policy
-    policy, policy_fctry = make_policy(cfg)
+    policy, policy_fctry = make_policy(cfg, has_evolvable_mutation_rate=cfg["mutation"]["which"]=="evolvable")
 
     # 3, make task
     task = make_task(cfg, policy)

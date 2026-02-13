@@ -1,4 +1,4 @@
-from .mutation import MutationFunction, ContinuousMutation
+from .mutation import EvolvableMutation, MutationFunction, ContinuousMutation
 from .mapelites import MapElitesRepertoire
 from .spe_mapelites import SpecialisationRepertoire
 from .stochastic_spe import StochasticSpecialisationRepertoire
@@ -27,7 +27,8 @@ REPERTOIRES = {
 }
 
 MUTATIONS = {
-	"continuous": ContinuousMutation
+	"continuous": ContinuousMutation,
+    "evolvable": EvolvableMutation
 }
 
 METRICS = {

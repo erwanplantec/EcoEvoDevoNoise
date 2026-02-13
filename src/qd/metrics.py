@@ -58,6 +58,12 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
             metrics["avg_sigma"] = jnp.sum(sigmas)/nb_occupied
             metrics["var_sigma"] = jnp.var(sigmas, where=occupied)
 
+    if hasattr(genotypes, "sigma_mut"):
+        if genotypes.sigma is not None:
+            sigmas = jnp.where(occupied, jnp.exp(repertoire.genotypes.sigma_mut), 0.0)
+            metrics["avg_sigma_mut"] = jnp.sum(sigmas)/nb_occupied
+            metrics["var_sigma_mut"] = jnp.var(sigmas, where=occupied)
+
     return metrics
 
 specialisation_thresholds = [float(s) for s in jnp.linspace(0.0, 1.0, 10)]

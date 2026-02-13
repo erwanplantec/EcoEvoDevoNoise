@@ -26,9 +26,9 @@ repertoire:
   extinction_probability: 0.0
 
 mutation: 
-  which: "continuous"
-  sigma_mut: 0.03
+  which: "evolvable"
   mut_rate: 1.0
+  sigma_mut: 1.0
 
 evaluation:
   sample_size: 4
