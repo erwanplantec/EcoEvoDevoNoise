@@ -207,7 +207,7 @@ class HyperNCA(CTRNNPolicy):
         ], axis=0)
 
         def _step(X, key):
-            X = X + self.nca(X, key)
+            X = self.nca(X, key)
             return X, None
 
         X_final, _ = jax.lax.scan(_step, X_init, jr.split(key, self.dev_steps))
