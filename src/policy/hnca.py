@@ -49,7 +49,7 @@ class NCAUpdateModel(eqx.Module):
     def __call__(self, X: jax.Array, P: jax.Array, key: jax.Array)->jax.Array:
         U = P
         for layer in self.layers[:-1]:
-            U = jnn.relu(layer(P))
+            U = jnn.relu(layer(U))
         U = self.layers[-1](U)
         return X + U * 0.1
 

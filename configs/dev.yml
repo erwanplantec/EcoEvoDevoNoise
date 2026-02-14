@@ -5,15 +5,12 @@ nb_centroids: 512
 nb_init_genotypes: 16
 
 policy:
-  which: "neuron_nca"
-  size: 16
-  synapse_channels: 8
-  perception_channels: 8
-  extra_channels: 16
+  which: "hypernca"
+  size: 8
+  channels: 16
+  perception_channels: 3
   dev_steps: 16
-  nb_wiring_rules: 4
-  update_kws: 
-    sigma: 0.1
+  update_model: "nca"
 
 
 task:
