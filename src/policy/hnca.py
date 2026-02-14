@@ -48,8 +48,9 @@ class NCAUpdateModel(eqx.Module):
     # ------------------------------------------------------------------
     def __call__(self, X: jax.Array, P: jax.Array, key: jax.Array)->jax.Array:
         U = P
-        for layer in self.layers:
+        for layer in self.layers[:-1]:
             U = jnn.relu(layer(P))
+        U = self.layers[-1](U)
         return X + U * 0.1
 
 
@@ -154,7 +155,7 @@ class NeuronNCA(CTRNNPolicy):
         ], axis=0)
 
         def _step(X, key):
-            X = X + self.nca(X, key)
+            X = self.nca(X, key)
             return X, None
 
         X_final, _ = jax.lax.scan(_step, X_init, jr.split(key, self.dev_steps))
@@ -174,7 +175,9 @@ class HyperNCA(CTRNNPolicy):
     nca: NCA
     dev_steps: int
     size: int
-    total_channels: int
+    channels: int
+    biases: jax.Array
+    logtaus: jax.Array
     # ------------------------------------------------------------------
     def __init__(self, size: int, channels: int, perception_channels: int, dev_steps: int, 
                  update_model: str="nca", update_kws: dict={}, 
@@ -182,22 +185,21 @@ class HyperNCA(CTRNNPolicy):
                  ctrnn_activation: Callable|str="tanh", *, key: jax.Array):
         super().__init__(ctrnn_dt, ctrnn_T, ctrnn_activation)
 
-        flattened_channels, self.channel_partitioner = ravel_pytree(channels)
-        total_channels = len(flattened_channels)
-
-        key_nca, key_rules = jr.split(key)
-        self.nca = NCA(total_channels, perception_channels, update_model, update_kws, perception_kws, key=key_nca)
+        key_nca, key_bias, key_tau = jr.split(key, 3)
+        self.nca = NCA(channels, perception_channels, update_model, update_kws, perception_kws, key=key_nca)
+        self.logtaus = jr.normal(key_tau, (size,))
+        self.biases = jr.normal(key_bias, (size,))
         # ---
         self.dev_steps = dev_steps
         self.size = size
-        self.total_channels = total_channels
+        self.channels = channels
         # ---
     # ------------------------------------------------------------------
     def init(self, key: jax.Array, outer_infos=None) -> CTRNN:
         x_axis = jnp.linspace(0, 1, self.size)[None, None].repeat(self.size, 1)
         y_axis = jnp.linspace(0, 1, self.size)[None, :, None].repeat(self.size, 2)
         X_init = jnp.concatenate([
-            jnp.zeros((self.total_channels-4, self.size, self.size)),
+            jnp.zeros((self.channels-4, self.size, self.size)),
             x_axis,
             y_axis,
             jnp.abs(x_axis * 2. - 1.),
@@ -209,13 +211,9 @@ class HyperNCA(CTRNNPolicy):
             return X, None
 
         X_final, _ = jax.lax.scan(_step, X_init, jr.split(key, self.dev_steps))
-        channels = jax.vmap(self.channel_partitioner)(X_final.reshape(-1, self.size**2).T)
-        def _compute_rule(X, O):
-            return X @ O @ X.T
-        W_rules = jax.vmap(_compute_rule, in_axes=(None,0))(channels["synapse"].reshape(self.synapse_channels, -1).T, self.wiring_rules)
-        W = jnp.sum(W_rules, axis=0)
-        bias = channels["bias"]*5. - 2.5
-        tau = channels["logtau"]*2. + 1e-5
+        W = X_final[0]
+        tau = jnp.exp(self.logtaus)
+        bias = self.biases
 
         return CTRNN(v=jnp.zeros_like(tau), W=W, tau=tau, gain=jnp.ones_like(tau), b=bias, mask=jnp.ones_like(tau))
     # ------------------------------------------------------------------
