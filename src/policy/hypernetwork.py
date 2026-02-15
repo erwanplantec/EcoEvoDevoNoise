@@ -98,6 +98,7 @@ class NeuronHyperNetworkPolicy(CTRNNPolicy):
     tconvs: list[nn.ConvTranspose1d]
     W_in: nn.Linear
     sigma: float|jax.Array
+    O: jax.Array
     # ------------------------------------------------------------------
     def __init__(self, latents: int, size: int, sigma: float=0.1, synapse_channels: int=8,
                  ctrnn_dt: float=0.1, ctrnn_T: float=1.0, init_sz: int=256, *, key: jax.Array):
@@ -106,7 +107,7 @@ class NeuronHyperNetworkPolicy(CTRNNPolicy):
         self.sigma = sigma
         self.synapse_channels = synapse_channels
 
-        key_convs, key_Win = jr.split(key, 2)
+        key_convs, key_Win, key_O = jr.split(key, 33)
         self.W_in = nn.Linear(latents, init_sz, use_bias=False, key=key_Win)
 
         tconvs = []
@@ -119,10 +120,11 @@ class NeuronHyperNetworkPolicy(CTRNNPolicy):
             tconvs.append(nn.ConvTranspose1d(sz, out_sz, kernel_size=2, stride=2, key=keys[l]))
             sz = out_sz
         self.tconvs = tconvs
+        self.O = jr.normal(key_O, (synapse_channels,)*2)
     # ------------------------------------------------------------------
     def init(self, key: jax.Array, outer_infos: PyTree) -> PolicyState:
         z = self.sample_latent(key)
-        x = self.W_in(z)[:,None]
+        x = self.W_in(z)[:,None].at[0,:].set(1.0)
         msk = jnp.ones(1, dtype=bool)
         for tconv in self.tconvs[:-1]:
             x = jnn.tanh(tconv(x))
@@ -134,7 +136,7 @@ class NeuronHyperNetworkPolicy(CTRNNPolicy):
         bias = x[1]*msk
         tau = jnp.exp(x[2])
         s = x[:3].T * msk[:,None]
-        W = (s @ s.T) / jnp.sqrt(s.shape[-1])
+        W = (s @ self.O @ s.T) / jnp.sqrt(s.shape[-1])
         W = W * (msk[None]*msk[:,None])
         return CTRNN(W=W, v=jnp.zeros_like(tau), b=bias, tau=tau, gain=jnp.ones_like(tau), mask=msk)
     # ------------------------------------------------------------------
