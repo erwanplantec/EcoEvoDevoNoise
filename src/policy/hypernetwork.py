@@ -135,7 +135,7 @@ class NeuronHyperNetworkPolicy(CTRNNPolicy):
         msk = msk & (x[0]>0.)
         bias = x[1]*msk
         tau = jnp.exp(x[2])
-        s = x[:3].T * msk[:,None]
+        s = x[3:self.synapse_channels+3].T * msk[:,None]
         W = (s @ self.O @ s.T) / jnp.sqrt(s.shape[-1])
         W = W * (msk[None]*msk[:,None])
         return CTRNN(W=W, v=jnp.zeros_like(tau), b=bias, tau=tau, gain=jnp.ones_like(tau), mask=msk)
