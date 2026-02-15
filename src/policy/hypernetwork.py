@@ -107,7 +107,7 @@ class NeuronHyperNetworkPolicy(CTRNNPolicy):
         self.sigma = sigma
         self.synapse_channels = synapse_channels
 
-        key_convs, key_Win, key_O = jr.split(key, 33)
+        key_convs, key_Win, key_O = jr.split(key, 3)
         self.W_in = nn.Linear(latents, init_sz, use_bias=False, key=key_Win)
 
         tconvs = []
