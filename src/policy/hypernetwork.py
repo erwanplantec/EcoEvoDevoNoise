@@ -6,6 +6,7 @@ import equinox as eqx
 import equinox.nn as nn
 from jaxtyping import PyTree
 from numpy import ravel
+import math
 
 from .policy import *
 
@@ -89,6 +90,57 @@ class HyperNetworkPolicy(CTRNNPolicy):
         else:
             raise ValueError(f"{self.latent_distribution} is not a valid distribution")
         return z
+
+class NeuronHyperNetworkPolicy(CTRNNPolicy):
+    # ------------------------------------------------------------------
+    latents: int
+    synapse_channels: int
+    tconvs: list[nn.ConvTranspose1d]
+    W_in: nn.Linear
+    sigma: float|jax.Array
+    # ------------------------------------------------------------------
+    def __init__(self, latents: int, size: int, sigma: float=0.1, synapse_channels: int=8,
+                 ctrnn_dt: float=0.1, ctrnn_T: float=1.0, init_sz: int=256, *, key: jax.Array):
+        super().__init__(ctrnn_dt, ctrnn_T)
+        self.latents = latents
+        self.sigma = sigma
+        self.synapse_channels = synapse_channels
+
+        key_convs, key_Win = jr.split(key, 2)
+        self.W_in = nn.Linear(latents, init_sz, use_bias=False, key=key_Win)
+
+        tconvs = []
+        layers = int(math.log2(size))+1
+        keys = jr.split(key_convs, layers)
+        sz = init_sz
+        min_sz = synapse_channels+3
+        for l in range(layers):
+            out_sz = max(sz//2, min_sz)
+            tconvs.append(nn.ConvTranspose1d(sz, out_sz, kernel_size=2, stride=2, key=keys[l]))
+            sz = out_sz
+        self.tconvs = tconvs
+    # ------------------------------------------------------------------
+    def init(self, key: jax.Array, outer_infos: PyTree) -> PolicyState:
+        z = self.sample_latent(key)
+        x = self.W_in(z)[:,None]
+        msk = jnp.ones(1, dtype=bool)
+        for tconv in self.tconvs[:-1]:
+            x = jnn.tanh(tconv(x))
+            msk = jnp.repeat(msk[:,None], 2, -1).reshape(-1)
+            msk = msk & (x[0]>0.)
+        x = self.tconvs[-1](x)
+        msk = jnp.repeat(msk[:,None], 2, -1).reshape(-1)
+        msk = msk & (x[0]>0.)
+        bias = x[1]*msk
+        tau = jnp.exp(x[2])
+        s = x[:3].T * msk[:,None]
+        W = (s @ s.T) / jnp.sqrt(s.shape[-1])
+        W = W * (msk[None]*msk[:,None])
+        return CTRNN(W=W, v=jnp.zeros_like(tau), b=bias, tau=tau, gain=jnp.ones_like(tau), mask=msk)
+    # ------------------------------------------------------------------
+    def sample_latent(self, key: jax.Array)->jax.Array:
+        return jr.normal(key, (self.latents,)) * self.sigma
+    # ------------------------------------------------------------------
 
 class PlasticHyperNetworkPolicy(HyperNetworkPolicy):
     # ---

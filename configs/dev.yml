@@ -5,12 +5,11 @@ nb_centroids: 512
 nb_init_genotypes: 16
 
 policy:
-  which: "hypernca"
-  size: 8
-  channels: 16
-  perception_channels: 3
-  dev_steps: 16
-  update_model: "nca"
+  which: "neuron_hypernetwork"
+  latents: 2
+  sigma: 1.0
+  size: 64
+  init_sz: 64
 
 
 task:
@@ -29,7 +28,7 @@ repertoire:
   extinction_probability: 0.0
 
 mutation: 
-  which: "evolvable"
+  which: "continuous"
   mut_rate: 1.0
   sigma_mut: 1.0
 
