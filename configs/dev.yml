@@ -5,21 +5,15 @@ nb_centroids: 512
 nb_init_genotypes: 16
 
 policy:
-  which: "neuron_hypernetwork"
-  latents: 2
-  sigma: 1.0
-  size: 64
-  init_sz: 64
-
+  which: "grn"
+  nb_genes: 128
+  sigma: 0.1
 
 task:
-  which: "kpx"
-  map: "standard"
-  interface: "direct"
-  fitness: "energy"
-  make_quad: false
-  lasers_topo: "front"
-  nb_lasers: 5
+  which: "grn"
+  fitness_genes: 16
+  behavioural_genes: 16
+  extra_genes: 80
 
 repertoire:
   which: "me"

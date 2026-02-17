@@ -4,6 +4,7 @@ from .rand import RANDPolicy
 from .hypernetwork import HyperNetworkPolicy, NeuronHyperNetworkPolicy, PlasticHyperNetworkPolicy, SimpleHyperNetworkPolicy
 from .direct import DirectCTRNNPolicy
 from .hnca import HyperNCA, NeuronNCA
+from .grn import GRN
 
 def make_prms_to_policy_fn(policy: Policy):
 	_, sttcs = eqx.partition(policy, eqx.is_array)
@@ -17,5 +18,6 @@ POLICIES = {
 	"simple_hypernet": SimpleHyperNetworkPolicy,
 	"neuron_nca": NeuronNCA,
 	"hypernca": HyperNCA,
-	"neuron_hypernetwork": NeuronHyperNetworkPolicy
+	"neuron_hypernetwork": NeuronHyperNetworkPolicy,
+	"grn": GRN
 }
