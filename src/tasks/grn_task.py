@@ -19,5 +19,5 @@ class GRNTask(Task):
         fitness_genes, b0_genes, b1_genes, _ = self.genes_shaper(s)
         fitness = jnp.sum(fitness_genes>0.) / len(fitness_genes)
         bd = jnp.asarray([jnp.sum(b0_genes>0.)/len(b0_genes), jnp.sum(b1_genes>0.)/len(b1_genes)])
-        return fitness, bd, {}
+        return fitness, bd, {"phenotype": s}
     # ------------------------------------------------------------------
