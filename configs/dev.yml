@@ -13,8 +13,8 @@ policy:
 
 task:
   which: "kpx"
-  map: "standard"
-  fitness: "energy"
+  map: "empty"
+  fitness: "target"
   interface: "direct"
 
 repertoire:
