@@ -5,15 +5,17 @@ nb_centroids: 512
 nb_init_genotypes: 16
 
 policy:
-  which: "grn"
-  nb_genes: 128
+  which: "hypernet"
+  latent_dims: 2
   sigma: 0.1
+  final_activation: "tanh"
+
 
 task:
-  which: "grn"
-  fitness_genes: 16
-  behavioural_genes: 16
-  extra_genes: 80
+  which: "kpx"
+  map: "standard"
+  fitness: "energy"
+  interface: "direct"
 
 repertoire:
   which: "me"

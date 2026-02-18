@@ -4,6 +4,7 @@ import jax.random as jr
 import jax.nn as jnn
 import equinox as eqx
 import equinox.nn as nn
+from jax.tree_util import GetAttrKey
 from jaxtyping import PyTree
 from numpy import ravel
 import math
@@ -49,14 +50,15 @@ class HyperNetworkPolicy(CTRNNPolicy):
     latent_dims: int
     latent_distribution: str
     # ---
-    def __init__(self, latent_dims: int=16, dt: float=0.1, T: float=1.0, sigma: float=1.0, sigma_is_parameter: bool=False, latent_distribution: str="normal", *, key: jax.Array):
+    def __init__(self, latent_dims: int=16, dt: float=0.1, T: float=1.0, sigma: float=1.0, sigma_is_parameter: bool=False, 
+                 latent_distribution: str="normal", final_activation: str="id", *, key: jax.Array):
         super().__init__(dt, T)
         k1, k2, k3, k4, k5, k6, k7, k8, k9 = jr.split(key, 9)
         self.latent_dims = latent_dims
         self.latent_distribution = latent_distribution
         self.sigma = sigma if not sigma_is_parameter else jnp.ones(())*sigma
         act_fn = jnn.tanh
-        final_act_fn = lambda x: x
+        final_act_fn = (lambda x: x) if final_activation=="id" else getattr(jnn, final_activation)
         self.network = nn.Sequential([
             nn.Linear(latent_dims, 64, key=k1),
             lambda x, key: act_fn(x),
