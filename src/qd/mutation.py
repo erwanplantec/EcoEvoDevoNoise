@@ -55,9 +55,9 @@ class AnnealedMutation(MutationFunction):
 	def __call__(self, genotype: Genotype, key: jax.Array, genotype_infos: PyTree) -> Genotype:
 		k1, k2 = jr.split(key)
 		flat_genotype, shaper = ravel_pytree(genotype)
-		gen = jnp.clip(genotype_infos.generation-self.warmup, 0.0) #start counting after warmu
+		gen = jnp.clip(genotype_infos.generation-self.warmup, 0.0, jnp.inf) #start counting after warmu
 		if self.decay_mode == "linear":
-			sigma = jnp.clip(self.sigma_zero - self.decay*gen, self.sigma_min)
+			sigma = jnp.clip(self.sigma_zero - self.decay*gen, self.sigma_min, self.sigma_zero)
 		elif self.decay_mode == "exp":
 			sigma = self.sigma_zero * jnp.exp(-gen*self.decay)
 		else:
