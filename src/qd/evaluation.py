@@ -58,9 +58,9 @@ def eval_developmental_distribution(genotype: Genotype, key: jax.Array, infos: P
         descriptors
     )
 
-def eval_mutational_distribution(genotype: Genotype, key: jax.Array, infos: PyTree, k: int, task: Task, mutation_fn: MutationFunction)->tuple[dict,jax.Array]:
+def eval_mutational_distribution(genotype: Genotype, genotype_infos: PyTree, key: jax.Array, infos: PyTree, k: int, task: Task, mutation_fn: MutationFunction)->tuple[dict,jax.Array]:
     key_mutate, key_eval = jr.split(key, 2)
-    mutants = jax.vmap(mutation_fn, in_axes=(None, 0))(genotype, jr.split(key_mutate, k))
+    mutants = jax.vmap(mutation_fn, in_axes=(None, 0, None))(genotype, jr.split(key_mutate, k), genotype_infos)
     fitnesses, descriptors, task_infos =  jax.vmap(task.eval, in_axes=(0,0,None))(mutants, jr.split(key_eval, k), infos)
     behavioural_distribution_metrics = describe_distribution(descriptors)
     if isinstance(task_infos, dict) and task_infos.get("phenotype", None) is not None:
@@ -104,7 +104,7 @@ def make_evaluation_fn(cfg, task: Task, mutation_fn: MutationFunction, intervent
         sample = state.repertoire.select(key_select, sample_size)
         
         developmental_metrics, developmetal_samples = _eval_developmental(sample.genotypes, jr.split(key_eval, sample_size), None)
-        mutational_metrics, mutational_samples = _eval_mutational(sample.genotypes, jr.split(key_eval_mut, sample_size), None)
+        mutational_metrics, mutational_samples = _eval_mutational(sample.genotypes, sample.genotype_infos, jr.split(key_eval_mut, sample_size), None)
 
         H_mutational_developmental = jax.vmap(hausdorff_distance)(developmetal_samples, mutational_samples)
 
