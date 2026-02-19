@@ -91,7 +91,7 @@ def make_evaluation_fn(cfg, task: Task, mutation_fn: MutationFunction, intervent
     K = cfg["evaluation"].get("K", cfg["K"])
 
     _eval_developmental = jax.vmap(partial(eval_developmental_distribution, k=K, task=task), in_axes=(0, 0, None))
-    _eval_mutational = jax.vmap(partial(eval_mutational_distribution, k=K, task=task, mutation_fn=mutation_fn), in_axes=(0, 0, None))
+    _eval_mutational = jax.vmap(partial(eval_mutational_distribution, k=K, task=task, mutation_fn=mutation_fn), in_axes=(0, 0, 0, None))
 
     sample_size = cfg["evaluation"].get("sample_size")
     
