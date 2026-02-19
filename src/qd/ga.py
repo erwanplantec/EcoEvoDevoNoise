@@ -1,4 +1,5 @@
-from .mapelites import MapElitesRepertoire, ParentData
+from __future__ import generators
+from .mapelites import GenotypeInfos, MapElitesRepertoire, ParentData
 
 import jax, jax.numpy as jnp, jax.random as jr, jax.nn as jnn
 from jaxtyping import PyTree
@@ -29,8 +30,34 @@ class GeneticAlgorithmRepertoire(MapElitesRepertoire):
         )
 
         ages = jnp.concatenate([jnp.zeros_like(batch_of_fitnesses), self.genotype_infos.age], axis=0)
-        all_fitnesses = ...
-        best_ids = jnp.argsort(all_fitnesses)
+        all_fitnesses = jnp.where(ages>self.max_age, -jnp.inf, all_fitnesses); assert isinstance(all_fitnesses, jax.Array)
+
+        best_ids = jnp.argsort(all_fitnesses)[:len(self.fitnesses)]
+
+        new_fitnesses, new_descriptors,  new_genotypes, new_parent_infos, new_task_extra_scores, new_ages = jax.tree.map(
+            lambda x: x[best_ids],
+            [all_fitnesses, all_descriptors,  all_genotypes, all_parent_infos, all_task_extra_scores, ages+1] 
+        )
+
+        all_generations = jnp.concatenate([batch_of_parents_infos.infos.generation+1, self.genotype_infos.generation])
+        new_generations = all_generations[best_ids]
+
+        new_genotype_infos = GenotypeInfos(age=new_ages, generation=new_generations)
+
+        return GeneticAlgorithmRepertoire(fitnesses=new_fitnesses, 
+                                          descriptors=new_descriptors,
+                                          task_extra_scores=new_task_extra_scores,
+                                          genotypes=new_genotypes,
+                                          parents_infos=new_parent_infos,
+                                          genotype_infos=new_genotype_infos,
+                                          max_age=self.max_age,
+                                          replace_probability=self.replace_probability,
+                                          extinction_probability=self.extinction_probability,
+                                          centroids=self.centroids,
+                                          niche_ids=self.niche_ids,
+                                          niche_infos=self.niche_infos,
+                                          step=self.step+1)
+
 
     # ------------------------------------------------------------------
     @classmethod

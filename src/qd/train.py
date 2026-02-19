@@ -77,7 +77,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
 
         repertoire_sample: MapElitesRepertoire = state.repertoire.select(key_sample, N)
         parents_infos = repertoire_cls.extract_parents_data(repertoire_sample)
-        genotypes = mutation_fn(repertoire_sample.genotypes, jr.split(key_mut,N))
+        genotypes = mutation_fn(repertoire_sample.genotypes, jr.split(key_mut,N), repertoire_sample.genotype_infos)
         fitnesses, descriptors, task_extra_scores = batched_eval_fn(genotypes, jr.split(key_task,N), state.intervention_prms)
         repertoire, repertoire_infos = state.repertoire.add(batch_of_genotypes=genotypes, 
                                                             batch_of_fitnesses=fitnesses, 

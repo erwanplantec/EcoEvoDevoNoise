@@ -11,7 +11,7 @@ type Genotype = PyTree
 
 class MutationFunction(eqx.Module, ABC):
 	@abstractmethod
-	def __call__(self, genotype: Genotype, key: jax.Array)->Genotype:
+	def __call__(self, genotype: Genotype, key: jax.Array, genotype_infos: PyTree)->Genotype:
 		raise NotImplementedError()
 
 class ContinuousMutation(MutationFunction):
@@ -19,7 +19,7 @@ class ContinuousMutation(MutationFunction):
 	sigma_mut: float
 	mut_rate: float
 	# ---
-	def __call__(self, genotype: Genotype, key: jax.Array) -> Genotype:
+	def __call__(self, genotype: Genotype, key: jax.Array, genotype_infos: PyTree=None) -> Genotype:
 		k1, k2 = jr.split(key)
 		flat_genotype, shaper = ravel_pytree(genotype)
 		mutation = jr.normal(k1, flat_genotype.shape)*self.sigma_mut
@@ -32,7 +32,7 @@ class EvolvableMutation(MutationFunction):
 	mut_rate: float
 	sigma_mut: float
 	# ------------------------------------------------------------------
-	def __call__(self, genotype: Genotype, key: jax.Array) -> Genotype:
+	def __call__(self, genotype: Genotype, key: jax.Array, genotype_infos: PyTree=None) -> Genotype:
 		# ---
 		assert hasattr(genotype, "sigma_mut")
 		# ---
@@ -43,3 +43,27 @@ class EvolvableMutation(MutationFunction):
 		new_genotype = flat_genotype + mutation
 		return shaper(new_genotype)
 
+class AnnealedMutation(MutationFunction):
+	# ------------------------------------------------------------------
+	mut_rate: float
+	sigma_zero: float
+	decay: float
+	sigma_min: float
+	warmup: float|int=0
+	decay_mode: str="linear"
+	# ------------------------------------------------------------------
+	def __call__(self, genotype: Genotype, key: jax.Array, genotype_infos: PyTree) -> Genotype:
+		k1, k2 = jr.split(key)
+		flat_genotype, shaper = ravel_pytree(genotype)
+		gen = jnp.clip(genotype_infos.generation-self.warmup, 0.0) #start counting after warmu
+		if self.decay_mode == "linear":
+			sigma = jnp.clip(self.sigma_zero + self.decay*gen, self.sigma_min)
+		elif self.decay_mode == "exp":
+			sigma = self.sigma_zero * jnp.exp(-gen*self.decay)
+		else:
+			raise ValueError(f"no decay mode: {self.decay_mode}")
+		mutation = jr.normal(k1, flat_genotype.shape)*sigma
+		mutation = mutation * jr.bernoulli(k2, p=self.mut_rate)
+		new_genotype = flat_genotype + mutation
+		return shaper(new_genotype)
+	# ------------------------------------------------------------------
