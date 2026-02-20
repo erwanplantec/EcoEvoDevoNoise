@@ -9,6 +9,7 @@ from .spe_mome import SpeMOME
 from .deep_me import DeepMapElitesRepertoire
 from .mapelites_renew import RenewMapElitesRepertoire
 from .stochastic_mapelites import StochasticMapELites
+from .mapelites_prox import MapElitesProxRepertoire
 
 from .train import make_train_fn
 from .metrics import default_metrics, spe_me_metrics, spe_mome_metrics, deep_metrics
@@ -25,7 +26,8 @@ REPERTOIRES = {
     "deep_me": DeepMapElitesRepertoire,
     "renew_me": RenewMapElitesRepertoire,
     "stochastic_me": StochasticMapELites,
-    "ga": GeneticAlgorithmRepertoire
+    "ga": GeneticAlgorithmRepertoire,
+    "me_prox": MapElitesProxRepertoire
 }
 
 MUTATIONS = {
@@ -44,5 +46,6 @@ METRICS = {
     "deep_me": deep_metrics,
     "renew_me": default_metrics,
     "stochastic_me": default_metrics,
-    "ga": default_metrics
+    "ga": default_metrics,
+    "me_prox": default_metrics
 }
