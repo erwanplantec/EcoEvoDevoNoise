@@ -1,3 +1,4 @@
+from .ga import GeneticAlgorithmRepertoire
 from .mutation import AnnealedMutation, EvolvableMutation, MutationFunction, ContinuousMutation
 from .mapelites import MapElitesRepertoire
 from .spe_mapelites import SpecialisationRepertoire
@@ -23,7 +24,8 @@ REPERTOIRES = {
     "implicit_me": ImplicitSpecialisationMapElites,
     "deep_me": DeepMapElitesRepertoire,
     "renew_me": RenewMapElitesRepertoire,
-    "stochastic_me": StochasticMapELites
+    "stochastic_me": StochasticMapELites,
+    "ga": GeneticAlgorithmRepertoire
 }
 
 MUTATIONS = {
@@ -41,5 +43,6 @@ METRICS = {
     "implicit_me": default_metrics,
     "deep_me": deep_metrics,
     "renew_me": default_metrics,
-    "stochastic_me": default_metrics
+    "stochastic_me": default_metrics,
+    "ga": default_metrics
 }

@@ -1,5 +1,5 @@
 from __future__ import generators
-from .mapelites import GenotypeInfos, MapElitesRepertoire, ParentData
+from .mapelites import GenotypeInfos, MapElitesRepertoire, ParentData, UpdateInfos
 
 import jax, jax.numpy as jnp, jax.random as jr, jax.nn as jnn
 from jaxtyping import PyTree
@@ -22,6 +22,8 @@ class GeneticAlgorithmRepertoire(MapElitesRepertoire):
                 lambda x: x.reshape(N*K, *x.shape[2:]),
                 [batch_of_fitnesses, batch_of_descriptors, batch_of_task_extra_scores]
             )
+        else:
+            N, K = len(batch_of_fitnesses), 1
 
         all_fitnesses, all_descriptors,  all_genotypes, all_parent_infos, all_task_extra_scores = jax.tree.map(
             lambda a, b: jnp.concat([a,b], axis=0),
@@ -29,10 +31,10 @@ class GeneticAlgorithmRepertoire(MapElitesRepertoire):
             [self.fitnesses, self.descriptors, self.genotypes, self.parents_infos, self.task_extra_scores]
         )
 
-        ages = jnp.concatenate([jnp.zeros_like(batch_of_fitnesses), self.genotype_infos.age], axis=0)
+        ages = jnp.concatenate([jnp.zeros(batch_of_fitnesses.shape, dtype=self.genotype_infos.age.dtype), self.genotype_infos.age], axis=0)
         all_fitnesses = jnp.where(ages>self.max_age, -jnp.inf, all_fitnesses); assert isinstance(all_fitnesses, jax.Array)
 
-        best_ids = jnp.argsort(all_fitnesses)[:len(self.fitnesses)]
+        best_ids = jnp.argsort(all_fitnesses, descending=True)[:len(self.fitnesses)]
 
         new_fitnesses, new_descriptors,  new_genotypes, new_parent_infos, new_task_extra_scores, new_ages = jax.tree.map(
             lambda x: x[best_ids],
@@ -44,23 +46,23 @@ class GeneticAlgorithmRepertoire(MapElitesRepertoire):
 
         new_genotype_infos = GenotypeInfos(age=new_ages, generation=new_generations)
 
-        return GeneticAlgorithmRepertoire(fitnesses=new_fitnesses, 
-                                          descriptors=new_descriptors,
-                                          task_extra_scores=new_task_extra_scores,
-                                          genotypes=new_genotypes,
-                                          parents_infos=new_parent_infos,
-                                          genotype_infos=new_genotype_infos,
-                                          max_age=self.max_age,
-                                          replace_probability=self.replace_probability,
-                                          extinction_probability=self.extinction_probability,
-                                          centroids=self.centroids,
-                                          niche_ids=self.niche_ids,
-                                          niche_infos=self.niche_infos,
-                                          step=self.step+1)
+        repertoire = GeneticAlgorithmRepertoire(fitnesses=new_fitnesses, 
+                                                descriptors=new_descriptors,
+                                                task_extra_scores=new_task_extra_scores,
+                                                genotypes=new_genotypes,
+                                                parents_infos=new_parent_infos,
+                                                genotype_infos=new_genotype_infos,
+                                                max_age=self.max_age,
+                                                replace_probability=self.replace_probability,
+                                                extinction_probability=self.extinction_probability,
+                                                centroids=self.centroids,
+                                                niche_ids=self.niche_ids,
+                                                niche_infos=self.niche_infos,
+                                                step=self.step+1)
+
+        update_infos = UpdateInfos(added=jnp.zeros(N*K,), discovered_new_niches=jnp.zeros(N*K,), added_where=jnp.zeros(N*K,))
+
+        return repertoire, update_infos
 
 
-    # ------------------------------------------------------------------
-    @classmethod
-    def init(cls, batch_of_genotypes, batch_of_fitnesses, batch_of_descriptors, centroids, batch_of_task_extra_scores, key, **kwargs): #type:ignore
-        pass
     # ------------------------------------------------------------------
