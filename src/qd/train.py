@@ -70,7 +70,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
     mutation_fn = jax.vmap(mutation_fn) if not mutation_fn_is_batched else mutation_fn
     mutation_fn = jax.jit(mutation_fn, out_shardings=sharding) #type:ignore
     # ---
-    @jax.jit
+    @eqx.filter_jit
     def _train_step(state: TrainState, step: int)->tuple[TrainState,dict|None]:
         
         new_key, key_intervention, key_sample, key_mut, key_task, key_add, key_eval = jr.split(state.key, 7)
@@ -135,7 +135,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
 
         init_state = TrainState(repertoire=init_repertoire, steps=0, key=key_train, intervention_prms=intervention_prms) 
         
-        results = jax.lax.scan(_train_step, init_state, jnp.arange(train_steps))
+        results = jax.lax.scan(_train_step, init_state, jnp.arange(train_steps)) #type:ignore
 
         return results
 

@@ -2,6 +2,8 @@ from .mapelites import *
 
 class MapElitesProxRepertoire(MapElitesRepertoire):
     # ------------------------------------------------------------------
+    proximity_threshold: float=0.1
+    # ------------------------------------------------------------------
     def add(self, #type:ignore
         batch_of_genotypes: PyTree,
         batch_of_fitnesses: jax.Array,
@@ -32,10 +34,12 @@ class MapElitesProxRepertoire(MapElitesRepertoire):
         addition_condition = batch_of_fitnesses >= current_fitnesses
 
         parents_centroids = self.centroids[batch_of_parents_infos.niche_ids]
-        proximity_to_parent = jnp.exp(-jnp.linalg.norm(parents_centroids-batch_of_descriptors, axis=-1))
+        dist_to_parent = -jnp.linalg.norm(parents_centroids-batch_of_descriptors, axis=-1)
+
+        proximity_feature = jnp.where(dist_to_parent<self.proximity_threshold, jnp.exp(-dist_to_parent), 0.0)
 
         selection_features = jnp.stack([batch_of_fitnesses,
-                                        proximity_to_parent,
+                                        proximity_feature,
                                         jr.uniform(k2, batch_of_fitnesses.shape)], axis=0)
 
         addition_condition = do_hierarchical_selection(addition_condition, 
@@ -113,3 +117,25 @@ class MapElitesProxRepertoire(MapElitesRepertoire):
                                    added_where=batch_of_indices)
 
         return new_repertoire, update_infos
+
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def init_default(cls, 
+                     genotype, 
+                     centroids, 
+                     task_extra_score, 
+                     max_age: int|float=1e10,
+                     replace_probability: float=0.0,
+                     extinction_probability: float=0.0,
+                     proximity_threshold: float=0.1,
+                     **kwargs):
+
+        return super().init_default(genotype=genotype, 
+                                    centroids=centroids, 
+                                    task_extra_score=task_extra_score, 
+                                    max_age=max_age, 
+                                    replace_probability=replace_probability,
+                                    extinction_probability=extinction_probability, 
+                                    proximity_threshold=proximity_threshold, 
+                                    **kwargs)
