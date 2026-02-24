@@ -63,6 +63,12 @@ def eval_mutational_distribution(genotype: Genotype, genotype_infos: PyTree, key
     mutants = jax.vmap(mutation_fn, in_axes=(None, 0, None))(genotype, jr.split(key_mutate, k), genotype_infos)
     fitnesses, descriptors, task_infos =  jax.vmap(task.eval, in_axes=(0,0,None))(mutants, jr.split(key_eval, k), infos)
     behavioural_distribution_metrics = describe_distribution(descriptors)
+    dimensionwise_description_metrics = {}
+    for d, descriptor in enumerate(descriptors.T):
+        metrics = describe_distribution(descriptor[:,None])
+        dimensionwise_description_metrics = {**dimensionwise_description_metrics, 
+                                             **{f"B_{d}:{k}": v for k, v in metrics.items()}}
+    
     if isinstance(task_infos, dict) and task_infos.get("phenotype", None) is not None:
         phenotypes = jax.vmap(lambda tree: ravel_pytree(tree)[0])(task_infos["phenotype"])
         phenotypic_distribution_metrics = describe_distribution(phenotypes)
@@ -74,6 +80,7 @@ def eval_mutational_distribution(genotype: Genotype, genotype_infos: PyTree, key
         "max_fitness": jnp.max(fitnesses),
         "var_fitness": jnp.var(fitnesses),
         **{f"B:{k}": v for k, v in behavioural_distribution_metrics.items()},
+        **dimensionwise_description_metrics,
         **{f"P:{k}": v for k, v in phenotypic_distribution_metrics.items()}
         },
         descriptors
