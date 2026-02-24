@@ -6,6 +6,37 @@ from flax.struct import PyTreeNode
 import jax
 import jax.numpy as jnp
 import jax.random as jr
+from jaxtyping import Float
+
+class FixedViabilityZone(Intervention):
+    # ------------------------------------------------------------------
+    width: float
+    a: Float
+    c: jax.Array
+    # ------------------------------------------------------------------
+    def __init__(self, width: float, angle: float, origin: tuple[float,float]=(0.15,0.15)):
+        x, y = origin
+        self.width = width
+        self.a = jnp.tan(angle)
+        self.c = y - self.a*x
+    # ------------------------------------------------------------------
+    def __call__(self, state: TrainState, key: jax.Array) -> TrainState:
+        repertoire = state.repertoire
+        centroids = repertoire.centroids
+        xs, ys = centroids.T
+
+        dists_to_line = jnp.abs(self.a*xs-ys+self.c) / jnp.sqrt(self.a**2 + 1)
+        viability_msk = dists_to_line < self.width
+        repertoire = empty_cells(repertoire, ~viability_msk)
+        return state.replace(repertoire=repertoire)
+    # ------------------------------------------------------------------
+    def sample_state(self, key: jax.Array, shape=...):
+        return None
+    # ------------------------------------------------------------------
+    def init(self, key: jax.Array):
+        return None
+
+
 
 class ViabilityInterventionPrms(PyTreeNode):
     zone_id: jax.Array
@@ -121,8 +152,24 @@ class ContinuousViabilityIntervention(Intervention):
         return jr.uniform(key, (*shape, 2), minval=self.viability_zone_width, maxval=1.0-self.viability_zone_width)
 
 
+if __name__ == '__main__':
 
+    import matplotlib.pyplot as plt
+    
+    angle = jnp.pi/3
+    width = .01
+    x, y = origin = (0.15, 0.15)
+    width = width
+    a = jnp.tan(angle)
+    c = y - a*x
 
+    xs, ys = centroids = jnp.mgrid[:100, :100].reshape(2, -1) / 99
+
+    dists_to_line = jnp.abs(a*xs-ys+c) / jnp.sqrt(a**2 + 1)
+    viability_msk = dists_to_line < width
+
+    plt.imshow(viability_msk.reshape(100,100).T, origin="lower")
+    plt.show()
 
 
 

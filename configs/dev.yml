@@ -36,6 +36,11 @@ evaluation:
   sample_size: 4
   K: 2
 
+intervention:
+  which: "fixed_viability"
+  angle: 3.14
+  width: 0.1
+
 
 
 

@@ -4,9 +4,7 @@ import jax.random as jr
 import jax.nn as jnn
 import equinox as eqx
 import equinox.nn as nn
-from jax.tree_util import GetAttrKey
 from jaxtyping import PyTree
-from numpy import ravel
 import math
 
 from .policy import *
