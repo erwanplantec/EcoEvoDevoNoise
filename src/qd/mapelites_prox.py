@@ -36,6 +36,10 @@ class MapElitesProxRepertoire(MapElitesRepertoire):
         parents_centroids = self.centroids[batch_of_parents_infos.niche_ids]
         dist_to_parent = -jnp.linalg.norm(parents_centroids-batch_of_descriptors, axis=-1)
 
+        batch_of_fitnesses = jnp.where(dist_to_parent<self.proximity_threshold, 
+                                       batch_of_fitnesses,
+                                       -jnp.inf)
+
         proximity_feature = jnp.where(dist_to_parent<self.proximity_threshold, jnp.exp(-dist_to_parent), 0.0)
 
         selection_features = jnp.stack([batch_of_fitnesses,

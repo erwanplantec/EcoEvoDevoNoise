@@ -163,12 +163,13 @@ if __name__ == '__main__':
     a = jnp.tan(angle)
     c = y - a*x
 
-    xs, ys = centroids = jnp.mgrid[:100, :100].reshape(2, -1) / 99
+    xs, ys = centroids = jnp.mgrid[:20, :20].reshape(2, -1) / 19
 
     dists_to_line = jnp.abs(a*xs-ys+c) / jnp.sqrt(a**2 + 1)
     viability_msk = dists_to_line < width
 
-    plt.imshow(viability_msk.reshape(100,100).T, origin="lower")
+    print(viability_msk.mean())
+    plt.imshow(viability_msk.reshape(20,20).T, origin="lower")
     plt.show()
 
 
