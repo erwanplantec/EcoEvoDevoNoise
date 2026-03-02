@@ -40,6 +40,8 @@ intervention:
   which: "fixed_viability"
   angle: 3.14
   width: 0.1
+  t_start: 4
+  t_stop: 8
 
 
 

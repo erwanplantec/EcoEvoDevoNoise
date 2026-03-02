@@ -13,21 +13,33 @@ class FixedViabilityZone(Intervention):
     width: float
     a: Float
     c: jax.Array
+    t_start: int|Float
+    t_stop: int|Float|None
     # ------------------------------------------------------------------
-    def __init__(self, width: float, angle: float, origin: tuple[float,float]=(0.15,0.15)):
+    def __init__(self, t_start: int=0, t_stop: int|None=None, width: float=0.1, angle: float=0.0, origin: tuple[float,float]=(0.15,0.15)):
         x, y = origin
         self.width = width
         self.a = jnp.tan(angle)
         self.c = y - self.a*x
+        self.t_start = t_start
+        self.t_stop = t_stop if t_stop is not None is not None else jnp.inf
     # ------------------------------------------------------------------
     def __call__(self, state: TrainState, key: jax.Array) -> TrainState:
         repertoire = state.repertoire
-        centroids = repertoire.centroids
-        xs, ys = centroids.T
 
-        dists_to_line = jnp.abs(self.a*xs-ys+self.c) / jnp.sqrt(self.a**2 + 1)
-        viability_msk = dists_to_line < self.width
-        repertoire = empty_cells(repertoire, ~viability_msk)
+        def _intervene(repertoire):
+            centroids = repertoire.centroids
+            xs, ys = centroids.T
+            dists_to_line = jnp.abs(self.a*xs-ys+self.c) / jnp.sqrt(self.a**2 + 1)
+            viability_msk = dists_to_line < self.width
+            repertoire = empty_cells(repertoire, ~viability_msk)
+            return repertoire
+
+        repertoire = jax.lax.cond((state.steps > self.t_start) & (state.steps < self.t_stop),
+                                  _intervene,
+                                  lambda r: r,
+                                  repertoire)
+        
         return state.replace(repertoire=repertoire)
     # ------------------------------------------------------------------
     def sample_state(self, key: jax.Array, shape=...):
