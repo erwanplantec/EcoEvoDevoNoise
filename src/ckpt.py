@@ -25,7 +25,7 @@ def ckpt_fn(state: TrainState,
     if clbk_fn is not None:
         state = clbk_fn(state)
     step = state.steps
-    _ = jax.lax.cond(jnp.mod(step, frequency)==0,
+    _ = jax.lax.cond(jnp.mod(step-1, frequency)==0,
                      lambda state, step: io_callback(_save_clbk, jnp.zeros((), dtype=bool), state, step),
                      lambda state, step: jnp.zeros((), dtype=bool),
                      state, step)
