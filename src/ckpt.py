@@ -11,12 +11,16 @@ from .qd.train import TrainState
 def ckpt_fn(state: TrainState, 
             folder: str,
             frequency: int,
+            keep_previous: bool=True,
             clbk_fn: Callable[[TrainState],PyTree]|None=None,
             host_clbk_fn: Callable[[PyTree], PyTree]|None=None): 
     
     def _save_clbk(data, step):
         step = int(step)
-        filename = f"{folder}/gen-{step}.pkl"
+        if keep_previous:
+            filename = f"{folder}/gen-{step}.pkl"
+        else:
+            filename = f"{folder}/data.pkl"
         data = jax.tree.map(np.asarray, data)
         with open(filename, "wb") as file:
             pickle.dump(data, file)

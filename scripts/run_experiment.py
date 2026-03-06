@@ -87,8 +87,8 @@ def run(cfg: dict,
         log: bool|int=False,
         project: str="ednn",
         eval_freq: int=1,
-        data_ckpt_freq: int=-1,
         full_ckpt_freq: int=-1,
+        keep_ckpts: bool=False,
         sampling_freq: int=-1,
         sampling_size: int=16):
 
@@ -119,53 +119,37 @@ def run(cfg: dict,
     keys = jr.split(KEY, nb_seeds)
     
     # setup ckpting
-    do_data_ckpt = data_ckpt_freq > 0
-    do_full_ckpt = full_ckpt_freq > 0
+    do_full_ckpt = True
     do_sampling = sampling_freq > 0
-    ckpting = do_data_ckpt or do_full_ckpt or do_sampling
+    ckpting = do_full_ckpt or do_sampling
     
-    if ckpting:
-        if log:
-            assert group is not None
-            subfolder = group
-        else:
-            subfolder = datetime.datetime.now().strftime('%d_%m_%y-%H_%M_%S')
-        group_data_folder = f"data/{subfolder}"
+    if log:
+        assert group is not None
+        subfolder = group
     else:
-        group_data_folder=None
+        subfolder = datetime.datetime.now().strftime('%d_%m_%y-%H_%M_%S')
+    
+    group_data_folder = f"data/{subfolder}"
 
     for r in range(nb_seeds):
-        if ckpting:
-            print("saving to ", group_data_folder)
-            data_ckpt_folder = f"{group_data_folder}/{r}/data"
-            full_ckpt_folder = f"{group_data_folder}/{r}/ckpts"
-            samples_ckpt_folder = f"{group_data_folder}/{r}/samples"
-            os.makedirs(data_ckpt_folder, exist_ok=True)
-            os.makedirs(full_ckpt_folder, exist_ok=True)
-            os.makedirs(samples_ckpt_folder, exist_ok=True)
-            if do_data_ckpt:
-                data_ckpt_fn = partial(ckpt_fn, 
-                                       folder=data_ckpt_folder,
-                                       frequency=data_ckpt_freq,
-                                       clbk_fn=lambda state: eqx.tree_at(lambda s: s.repertoire.genotypes, state, None))
-            if do_full_ckpt:
-                full_ckpt_fn = partial(ckpt_fn, 
-                                       folder=full_ckpt_folder,
-                                       frequency=full_ckpt_freq)
+        print("saving to ", group_data_folder)
+        full_ckpt_folder = f"{group_data_folder}/{r}/ckpts"
+        samples_ckpt_folder = f"{group_data_folder}/{r}/samples"
+        os.makedirs(full_ckpt_folder, exist_ok=True)
+        os.makedirs(samples_ckpt_folder, exist_ok=True)
+        full_ckpt_fn = partial(ckpt_fn, 
+                               folder=full_ckpt_folder,
+                               frequency=full_ckpt_freq,
+                               keep_previous=keep_ckpts)
+        if do_sampling:
+            sample_fn = partial(ckpt_fn,
+                                folder=samples_ckpt_folder,
+                                frequency=sampling_freq,
+                                clbk_fn= lambda state: state.replace(repertoire=state.repertoire.select(state.key, sampling_size)))
+        def _ckpt_fn(state):
+            full_ckpt_fn(state)
             if do_sampling:
-                sample_fn = partial(ckpt_fn,
-                                    folder=samples_ckpt_folder,
-                                    frequency=sampling_freq,
-                                    clbk_fn= lambda state: state.replace(repertoire=state.repertoire.select(state.key, sampling_size)))
-            def _ckpt_fn(state):
-                if do_data_ckpt:
-                    data_ckpt_fn(state)
-                if do_full_ckpt:
-                    full_ckpt_fn(state)
-                if do_sampling:
-                    sample_fn(state)
-        else:
-            _ckpt_fn = None #type:ignore
+                sample_fn(state)
 
         train_fn = make_train_fn(repertoire_cls,
                                  mutation_fn,
@@ -203,30 +187,16 @@ def run(cfg: dict,
                 wandb.log({"repertoire_spe": wandb.Image(fig)})
 
             assert logger is not None
-
-            run_path = wandb.run.path #type:ignore
             
             logger.finish()
-
-            run = wandb.Api().run(run_path)
-            hist: pd.DataFrame = run.history()
-            for var_name in hist.columns:
-                if var_name.startswith("_"): continue
-                vals = hist[var_name].values
-                try:
-                    run.summary[f"auc_{var_name}"] = np.mean(vals) #type: ignore
-                except:
-                    continue
-            run.summary.update()
 
             try:
                 os.system("uv run python -m wandb sync --clean-force --clean-old-hours 0")
             except:
                 pass
-    if ckpting:
-        assert isinstance(group_data_folder, str)
-        shutil.make_archive(group_data_folder, "zip", "data", f"{group_data_folder.split("/")[-1]}")
-        shutil.rmtree(group_data_folder)
+
+    shutil.make_archive(group_data_folder, "zip", "data", f"{group_data_folder.split("/")[-1]}")
+    shutil.rmtree(group_data_folder)
 
 
 def main(cfg: dict, 
@@ -234,8 +204,8 @@ def main(cfg: dict,
          nb_seeds: int=1,
          log: bool|int=False,
          project: str="ednn",
-         data_ckpt_freq: int=-1,
          full_ckpt_freq: int=-1,
+         keep_ckpts: bool=False,
          sampling_freq: int=-1,
          sampling_size: int=16,
          eval_freq: int=1):
@@ -249,8 +219,8 @@ def main(cfg: dict,
             nb_seeds=nb_seeds, 
             log=log, 
             project=project, 
-            data_ckpt_freq=data_ckpt_freq, 
-            full_ckpt_freq=full_ckpt_freq, 
+            full_ckpt_freq=full_ckpt_freq,
+            keep_ckpts=keep_ckpts,
             sampling_freq=sampling_freq, 
             sampling_size=sampling_size,
             eval_freq=eval_freq)
@@ -280,8 +250,8 @@ def main(cfg: dict,
                 nb_seeds=nb_seeds, 
                 log=log, 
                 project=project, 
-                data_ckpt_freq=data_ckpt_freq, 
                 full_ckpt_freq=full_ckpt_freq, 
+                keep_ckpts=keep_ckpts,
                 sampling_freq=sampling_freq, 
                 sampling_size=sampling_size,
                 eval_freq=eval_freq)
@@ -301,8 +271,8 @@ if __name__ == '__main__':
     parser.add_argument("-n", "--name", default="", type=str)
     parser.add_argument("-r", "--reps", default=1, type=int)
     parser.add_argument("-s", "--seed", default=0, type=int)
-    parser.add_argument("-dcf", "--data_ckpt_frequency", type=int, default=-1)
-    parser.add_argument("-fcf", "--full_ckpt_frequency", type=int, default=-1)
+    parser.add_argument("-fcf", "--full_ckpt_frequency", type=int, default=1_000)
+    parser.add_argument("-kac", "--keep_ckpts", action="store_true")
     parser.add_argument("-sf", "--sample_frequency", type=int, default=-1)
     parser.add_argument("-ss", "--sample_size", type=int, default=16)
     parser.add_argument("-ef", "--eval_frequency", type=int, default=1)
@@ -314,8 +284,8 @@ if __name__ == '__main__':
          nb_seeds=args.reps, 
          log=bool(args.log), 
          project=args.project,
-         data_ckpt_freq=args.data_ckpt_frequency, 
          full_ckpt_freq=args.full_ckpt_frequency,
+         keep_ckpts=args.keep_ckpts,
          sampling_freq=args.sample_frequency,
          sampling_size=args.sample_size,
          eval_freq=args.eval_frequency)
