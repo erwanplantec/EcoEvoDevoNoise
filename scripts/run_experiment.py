@@ -90,7 +90,8 @@ def run(cfg: dict,
         full_ckpt_freq: int=-1,
         keep_ckpts: bool=False,
         sampling_freq: int=-1,
-        sampling_size: int=16):
+        sampling_size: int=16,
+        log_sample: bool=False):
 
 
     # 1. define repertoire and mutation function
@@ -140,12 +141,17 @@ def run(cfg: dict,
         full_ckpt_fn = partial(ckpt_fn, 
                                folder=full_ckpt_folder,
                                frequency=full_ckpt_freq,
-                               keep_previous=keep_ckpts)
+                               keep_previous=keep_ckpts,
+                               steps=cfg["train_steps"],
+                               log_sample=False)
         if do_sampling:
             sample_fn = partial(ckpt_fn,
                                 folder=samples_ckpt_folder,
                                 frequency=sampling_freq,
-                                clbk_fn= lambda state: state.replace(repertoire=state.repertoire.select(state.key, sampling_size)))
+                                steps=cfg["train_steps"],
+                                clbk_fn= lambda state: state.replace(repertoire=state.repertoire.select(state.key, sampling_size)),
+                                log_sample=log_sample,
+                                keep_previous=True)
         def _ckpt_fn(state):
             full_ckpt_fn(state)
             if do_sampling:
@@ -208,7 +214,8 @@ def main(cfg: dict,
          keep_ckpts: bool=False,
          sampling_freq: int=-1,
          sampling_size: int=16,
-         eval_freq: int=1):
+         eval_freq: int=1,
+         log_sample: bool=False):
     
     iterates_on = cfg.get("iterates_on", None)
     np.random.seed(random_seed)
@@ -223,7 +230,8 @@ def main(cfg: dict,
             keep_ckpts=keep_ckpts,
             sampling_freq=sampling_freq, 
             sampling_size=sampling_size,
-            eval_freq=eval_freq)
+            eval_freq=eval_freq,
+            log_sample=log_sample)
 
     elif isinstance(iterates_on, str):
         cfg_path = iterates_on.split(".")
@@ -254,7 +262,8 @@ def main(cfg: dict,
                 keep_ckpts=keep_ckpts,
                 sampling_freq=sampling_freq, 
                 sampling_size=sampling_size,
-                eval_freq=eval_freq)
+                eval_freq=eval_freq,
+                log_sample=log_sample)
 
     elif isinstance(iterates_on, list): #do grid exploration
         
@@ -275,6 +284,7 @@ if __name__ == '__main__':
     parser.add_argument("-kac", "--keep_ckpts", action="store_true")
     parser.add_argument("-sf", "--sample_frequency", type=int, default=-1)
     parser.add_argument("-ss", "--sample_size", type=int, default=16)
+    parser.add_argument("-ls", "--log_sample", action="store_true")
     parser.add_argument("-ef", "--eval_frequency", type=int, default=1)
 
     args = parser.parse_args()	

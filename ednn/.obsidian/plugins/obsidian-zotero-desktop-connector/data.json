@@ -1,0 +1,27 @@
+{
+  "database": "Zotero",
+  "noteImportFolder": "litnotes",
+  "pdfExportImageDPI": 120,
+  "pdfExportImageFormat": "png",
+  "pdfExportImageQuality": 90,
+  "citeFormats": [
+    {
+      "name": "cite",
+      "format": "formatted-bibliography",
+      "cslStyle": "chicago-author-date"
+    }
+  ],
+  "exportFormats": [
+    {
+      "name": "litnote",
+      "outputPathTemplate": "litnotes/{{citekey}}.md",
+      "imageOutputPathTemplate": "attachments/{{citekey}}/",
+      "imageBaseNameTemplate": "image",
+      "templatePath": "templates/litnote.md",
+      "cslStyle": "chicago-author-date"
+    }
+  ],
+  "citeSuggestTemplate": "[[{{citekey}}]]",
+  "openNoteAfterImport": false,
+  "whichNotesToOpenAfterImport": "first-imported-note"
+}

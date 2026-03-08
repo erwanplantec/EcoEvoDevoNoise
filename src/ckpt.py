@@ -5,15 +5,25 @@ import numpy as np
 import _pickle as pickle
 from typing import Callable
 from jaxtyping import PyTree
+from functools import partial
 
 from .qd.train import TrainState
+
+
 
 def ckpt_fn(state: TrainState, 
             folder: str,
             frequency: int,
+            steps: int,
+            log_sample: bool=False,
             keep_previous: bool=True,
             clbk_fn: Callable[[TrainState],PyTree]|None=None,
             host_clbk_fn: Callable[[PyTree], PyTree]|None=None): 
+
+    if log_sample:
+        log_times = jnp.geomspace(0, steps, frequency)
+    else: 
+        log_times = jnp.linspace(0, steps, frequency)
     
     def _save_clbk(data, step):
         step = int(step)
@@ -28,8 +38,8 @@ def ckpt_fn(state: TrainState,
 
     if clbk_fn is not None:
         state = clbk_fn(state)
-    step = state.steps
-    _ = jax.lax.cond(jnp.mod(step-1, frequency)==0,
+    step = state.steps-1
+    _ = jax.lax.cond(jnp.any((step - log_times)==0),
                      lambda state, step: io_callback(_save_clbk, jnp.zeros((), dtype=bool), state, step),
                      lambda state, step: jnp.zeros((), dtype=bool),
                      state, step)
