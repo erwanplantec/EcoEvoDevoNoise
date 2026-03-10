@@ -103,7 +103,8 @@ class KheperaxQDTask(Task):
     def __init__(self, prms_to_policy: Callable, interface: str="se", fitness: str="energy",
                  map: str="standard", descriptor: str="xy", max_steps: int=500,
                  nb_lasers: int=16, lasers_topo: str="around", max_neuron_force: float=1.0,
-                 make_quad: bool=False, max_x: float=1.0, max_y: float=1.0, action_noise: float=0.0) -> None:
+                 make_quad: bool=False, max_x: float=1.0, max_y: float=1.0, action_noise: float=0.0,
+                 sigma_init: float=0.0) -> None:
 
         assert descriptor in ["xy",]
         assert interface in ["se", "direct"]
@@ -114,6 +115,7 @@ class KheperaxQDTask(Task):
         self.fitness = fitness
         self.make_quad = make_quad
         self.descriptor_bounds = jnp.asarray([max_x, max_y])
+        self.sigma_init = sigma_init
 
         if fitness=="target":
             cfg_cls = TargetKheperaxConfig
@@ -181,9 +183,11 @@ class KheperaxQDTask(Task):
 
         policy = self.prms_to_policy(policy_prms)
         
-        key_rollout, key_init_policy, key_init_env, key_init_interface = jr.split(key, 4)
+        key_rollout, key_init_policy, key_init_env, key_init_head, key_init_interface = jr.split(key, 5)
         init_policy_state = policy.init(key_init_policy, outer_infos)
         env_state = self.env.reset(key_init_env)
+        heading = env_state.robot.posture.angle + jr.uniform(key_init_head, (), minval=-self.sigma_init, maxval=self.sigma_init)
+        env_state = eqx.tree_at(lambda s: s.robot.posture.angle, env_state, heading)
         interface_state = self.interface.init(init_policy_state, key_init_interface)
         
         def _step(carry, key):
