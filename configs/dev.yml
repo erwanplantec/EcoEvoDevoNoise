@@ -7,7 +7,7 @@ nb_init_genotypes: 16
 policy:
   which: "direct"
   nb_neurons: 32
-  
+
 task:
   which: "kpx"
   map: "empty"
@@ -34,11 +34,9 @@ evaluation:
   K: 2
 
 intervention:
-  which: "fixed_viability"
-  angle: 3.14
-  width: 0.1
-  t_start: 4
-  t_stop: 8
+  which: "islands"
+  resolution: 10
+  islands_width: 0.02
 
 
 

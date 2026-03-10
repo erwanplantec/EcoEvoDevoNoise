@@ -1,4 +1,3 @@
-from jax._src.core import Value
 from .core import Intervention, TrainState
 from .utils import empty_cells
 
@@ -39,7 +38,7 @@ class FixedViabilityZone(Intervention):
                                   _intervene,
                                   lambda r: r,
                                   repertoire)
-        
+
         return state.replace(repertoire=repertoire)
     # ------------------------------------------------------------------
     def sample_state(self, key: jax.Array, shape=...):
