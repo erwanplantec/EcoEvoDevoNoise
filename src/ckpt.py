@@ -24,15 +24,6 @@ def ckpt_fn(state: TrainState,
         log_times = jnp.geomspace(0, steps, steps//frequency).astype(int)
     else: 
         log_times = jnp.linspace(0, steps, steps//frequency).astype(int)
-
-    print(steps//frequency)
-
-    def clbk(x):
-        print("clbk")
-        print(type(x))
-        print(np.asarray(x))
-        exit()
-    jax.debug.callback(clbk, log_times)
     
     def _save_clbk(data, step):
         step = int(step)
