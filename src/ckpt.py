@@ -21,9 +21,9 @@ def ckpt_fn(state: TrainState,
             host_clbk_fn: Callable[[PyTree], PyTree]|None=None): 
 
     if log_sample:
-        log_times = jnp.geomspace(0, steps, frequency)
+        log_times = jnp.geomspace(0, steps, steps//frequency)
     else: 
-        log_times = jnp.linspace(0, steps, frequency)
+        log_times = jnp.linspace(0, steps, steps//frequency)
     
     def _save_clbk(data, step):
         step = int(step)
