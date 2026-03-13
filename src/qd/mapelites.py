@@ -23,13 +23,15 @@ class GenotypeInfos(PyTreeNode):
 
 class ParentData(PyTreeNode):
     # ---
+    genotype: PyTree
     niche_ids: jax.Array
     fitnesses: jax.Array
     infos: GenotypeInfos
     # ---
     @classmethod
-    def default(cls):
-        return cls(niche_ids=jnp.full((), jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32),
+    def default(cls, genotype_like: PyTree):
+        return cls(genotype=genotype_like,
+                   niche_ids=jnp.full((), jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32),
                    fitnesses=jnp.full((), -jnp.inf),
                    infos=GenotypeInfos.default())
 
@@ -75,6 +77,7 @@ class MapElitesRepertoire(Repertoire):
     @classmethod
     def extract_parents_data(cls, repertoire: PyTree)->ParentData:
         data =  ParentData(
+            genotype=repertoire.genotypes,
             niche_ids=repertoire.niche_ids,
             fitnesses=repertoire.fitnesses,
             infos=repertoire.genotype_infos
@@ -230,7 +233,7 @@ class MapElitesRepertoire(Repertoire):
                                        batch_of_fitnesses=batch_of_fitnesses,
                                        batch_of_descriptors=batch_of_descriptors,
                                        batch_of_task_extra_scores=task_extra_scores,
-                                       batch_of_parents_infos=pytree_repeat(ParentData.default(), N),
+                                       batch_of_parents_infos=pytree_repeat(ParentData.default(take_one(batch_of_genotypes)), N),
                                        key=key)
 
         return repertoire
@@ -262,7 +265,7 @@ class MapElitesRepertoire(Repertoire):
 
         default_genotype_infos = pytree_repeat(GenotypeInfos.default(), num_centroids)
 
-        default_parent_infos = pytree_repeat(ParentData.default(), num_centroids)
+        default_parent_infos = pytree_repeat(ParentData.default(genotype), num_centroids)
 
 
         default_task_extra_scores = jax.tree.map(
