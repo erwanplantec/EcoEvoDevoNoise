@@ -23,15 +23,13 @@ class GenotypeInfos(PyTreeNode):
 
 class ParentData(PyTreeNode):
     # ---
-    genotype: PyTree
     niche_ids: jax.Array
     fitnesses: jax.Array
     infos: GenotypeInfos
     # ---
     @classmethod
     def default(cls, genotype_like: PyTree):
-        return cls(genotype=genotype_like,
-                   niche_ids=jnp.full((), jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32),
+        return cls(niche_ids=jnp.full((), jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32),
                    fitnesses=jnp.full((), -jnp.inf),
                    infos=GenotypeInfos.default())
 
@@ -77,7 +75,6 @@ class MapElitesRepertoire(Repertoire):
     @classmethod
     def extract_parents_data(cls, repertoire: PyTree)->ParentData:
         data =  ParentData(
-            genotype=repertoire.genotypes,
             niche_ids=repertoire.niche_ids,
             fitnesses=repertoire.fitnesses,
             infos=repertoire.genotype_infos
