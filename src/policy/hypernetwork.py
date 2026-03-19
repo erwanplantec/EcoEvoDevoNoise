@@ -84,7 +84,7 @@ class HyperNetworkPolicy(CTRNNPolicy):
     # ---
     def sample_latent(self, key: jax.Array):
         if self.latent_distribution=="normal":
-            z = jr.normal(key, (self.latent_dims,)) * jnp.clip(self.sigma, 1e-6)
+            z = jr.normal(key, (self.latent_dims,)) * self.sigma
         elif self.latent_distribution=="lognormal":
             z = jr.lognormal(key, jnp.clip(self.sigma, 1e-6), (self.latent_dims,))
         else:
