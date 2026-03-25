@@ -2,7 +2,7 @@ import jax, jax.numpy as jnp, jax.random as jr, jax.nn as jnn
 from jaxtyping import PyTree
 from jax.flatten_util import ravel_pytree
 
-from .spe_mapelites import compute_specialisation
+from .spe_mapelites import compute_specialisation, compute_cvt_centroids, get_cells_indices
 from .intervention import Intervention
 from ..tasks import Task
 from .train import Genotype, TrainState
@@ -22,19 +22,32 @@ def knn_diversity(xs: jax.Array, k: int=16):
     min_k, _ = jax.lax.approx_min_k(dists, k)
     return min_k.mean()
 
-def describe_distribution(xs: jax.Array):
+def entropy(p: jax.Array):
+    """Shannon entropy of a categorical distribution p of shape (nb_classes,)."""
+    return -jnp.sum(jnp.where(p > 0, p * jnp.log(p), 0.))
+
+
+
+discretizations = [compute_cvt_centroids(2, 10_000, n, 0., 1., key=jr.key(1)) for n in [8, 16, 64, 128, 256]]
+
+def compute_distribution(bs, centroids):
+    indices = get_cells_indices(bs, centroids)
+    distr = jax.ops.segment_sum(jnp.ones(len(bs)), indices, num_segments=len(centroids))
+    distr = distr / len(bs)
+    return distr
+
+def describe_distribution(xs: jax.Array, compute_entropy=True):
     metrics = {}
     metrics["mean"] =  xs.mean(axis=0)
     s_scores = compute_specialisation(xs)
     metrics["avg_s_score"] = jnp.mean(s_scores)
     metrics["min_s_score"] = jnp.min(s_scores)
     metrics["max_s_score"] = jnp.max(s_scores)
-    
-    var = jnp.std(xs, axis=0)
-    metrics["total_var"] = var.mean()
-    for k in [3, 8, 16, 32, xs.shape[0]]:
-        if k < xs.shape[0]:
-            metrics[f"avg_knn_div (k={k})"] = knn_diversity(xs, k)
+    if compute_entropy:
+        for centroids in discretizations:
+            p = compute_distribution(xs, centroids)
+            H = entropy(p)
+            metrics[f"H_{len(centroids)}"] = H
 
     return metrics
 
@@ -44,12 +57,12 @@ def eval_developmental_distribution(genotype: Genotype, key: jax.Array, infos: P
     behavioural_distribution_metrics = describe_distribution(descriptors)
     dimensionwise_description_metrics = {}
     for d, descriptor in enumerate(descriptors.T):
-        metrics = describe_distribution(descriptor[:,None])
+        metrics = describe_distribution(descriptor[:,None], compute_entropy=False)
         dimensionwise_description_metrics = {**dimensionwise_description_metrics, 
                                              **{f"B_{d}:{k}": v for k, v in metrics.items()}}
     if isinstance(task_infos, dict) and task_infos.get("phenotype", None) is not None:
         phenotypes = jax.vmap(lambda tree: ravel_pytree(tree)[0])(task_infos["phenotype"])
-        phenotypic_distribution_metrics = describe_distribution(phenotypes)
+        phenotypic_distribution_metrics = describe_distribution(phenotypes, compute_entropy=False)
     else:
         phenotypic_distribution_metrics = {}
     return ({
@@ -71,13 +84,13 @@ def eval_mutational_distribution(genotype: Genotype, genotype_infos: PyTree, key
     behavioural_distribution_metrics = describe_distribution(descriptors)
     dimensionwise_description_metrics = {}
     for d, descriptor in enumerate(descriptors.T):
-        metrics = describe_distribution(descriptor[:,None])
+        metrics = describe_distribution(descriptor[:,None], compute_entropy=False)
         dimensionwise_description_metrics = {**dimensionwise_description_metrics, 
                                              **{f"B_{d}:{k}": v for k, v in metrics.items()}}
     
     if isinstance(task_infos, dict) and task_infos.get("phenotype", None) is not None:
         phenotypes = jax.vmap(lambda tree: ravel_pytree(tree)[0])(task_infos["phenotype"])
-        phenotypic_distribution_metrics = describe_distribution(phenotypes)
+        phenotypic_distribution_metrics = describe_distribution(phenotypes, compute_entropy=False)
     else:
         phenotypic_distribution_metrics = {}
     return ({

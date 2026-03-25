@@ -15,7 +15,7 @@ task:
   interface: "direct"
 
 repertoire:
-  which: "me_prox"
+  which: "me"
   max_age: 1
   replace_probability: 0.0
   extinction_probability: 0.0
@@ -32,11 +32,6 @@ mutation:
 evaluation:
   sample_size: 4
   K: 2
-
-intervention:
-  which: "islands"
-  resolution: 10
-  islands_width: 0.02
 
 
 
