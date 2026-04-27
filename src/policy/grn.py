@@ -15,6 +15,8 @@ class GRN(Policy):
     # ---
     dt: float
     T: float
+    low_bound: float
+    high_bound: float
     # ------------------------------------------------------------------
     def __init__(self, nb_genes: int, sigma: float, dt: float=0.03, T: float=10.0, pzero: float=0.75, low_bound: float=0.0, high_bound: float=1.0, *, key: jax.Array):
         self.M = nb_genes
