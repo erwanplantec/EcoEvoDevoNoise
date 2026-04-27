@@ -42,5 +42,5 @@ class GRN(Policy):
     # ------------------------------------------------------------------
     def step(self, s: jax.Array, key: jax.Array)->jax.Array:
         ds = -self.alpha*s + jnn.tanh(jnp.dot(self.J, s)) + self.bias + self.sigma*jr.normal(key, (self.M,))
-        return s + self.dt * ds
+        return jnp.clip(s + self.dt * ds, 0., 1.)
         
