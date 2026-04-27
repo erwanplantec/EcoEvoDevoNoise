@@ -16,7 +16,7 @@ class GRN(Policy):
     dt: float
     T: float
     # ------------------------------------------------------------------
-    def __init__(self, nb_genes: int, sigma: float, dt: float=0.03, T: float=10.0, pzero: float=0.75, *, key: jax.Array):
+    def __init__(self, nb_genes: int, sigma: float, dt: float=0.03, T: float=10.0, pzero: float=0.75, low_bound: float=0.0, high_bound: float=1.0, *, key: jax.Array):
         self.M = nb_genes
         
         kJ, ka = jr.split(key)
@@ -28,6 +28,8 @@ class GRN(Policy):
         self.T = T
         self.dt = dt
         self.sigma = sigma
+        self.low_bound = low_bound
+        self.high_bound = high_bound
     # ------------------------------------------------------------------
     def __call__(self, obs: PyTree, state: PolicyState, key: jax.Array) -> PolicyState:
         pass
@@ -42,5 +44,5 @@ class GRN(Policy):
     # ------------------------------------------------------------------
     def step(self, s: jax.Array, key: jax.Array)->jax.Array:
         ds = -self.alpha*s + jnn.tanh(jnp.dot(self.J, s)) + self.bias + self.sigma*jr.normal(key, (self.M,))
-        return jnp.clip(s + self.dt * ds, 0., 1.)
+        return jnp.clip(s + self.dt * ds, self.low_bound, self.high_bound)
         
