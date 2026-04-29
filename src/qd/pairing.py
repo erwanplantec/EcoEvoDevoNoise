@@ -1,0 +1,111 @@
+from abc import ABC, abstractmethod
+import jax
+import jax.numpy as jnp
+import jax.random as jr
+import equinox as eqx
+from jaxtyping import PyTree
+
+from .mapelites import MapElitesRepertoire
+
+
+class PairingStrategy(eqx.Module, ABC):
+    """
+    Selects a second parent genotype for each individual in pool_a.
+
+    __call__(repertoire, pool_a, key) -> genotypes  shape (N, ...)
+    """
+    @abstractmethod
+    def __call__(
+        self,
+        repertoire: MapElitesRepertoire,
+        pool_a: MapElitesRepertoire,
+        key: jax.Array,
+    ) -> PyTree:
+        raise NotImplementedError()
+
+
+class RandomPairing(PairingStrategy):
+    """Uniform random second parent — independent of pool_a."""
+
+    def __call__(
+        self,
+        repertoire: MapElitesRepertoire,
+        pool_a: MapElitesRepertoire,
+        key: jax.Array,
+    ) -> PyTree:
+        N = jax.tree.leaves(pool_a.genotypes)[0].shape[0]
+        pool_b = repertoire.select(key, N)
+        return pool_b.genotypes
+
+
+class LocalPairing(PairingStrategy):
+    """
+    Softmax-weighted sampling in centroid space.
+
+    For each parent_a at centroid c_i, occupied cell j gets weight:
+        w_ij = exp(-||c_i - centroid_j||² / temperature)
+
+    Smaller temperature = more local (partners closer in descriptor space).
+    exclude_self: mask out the parent's own cell so it cannot pair with itself.
+    """
+    temperature: float
+    exclude_self: bool = True
+
+    def __call__(
+        self,
+        repertoire: MapElitesRepertoire,
+        pool_a: MapElitesRepertoire,
+        key: jax.Array,
+    ) -> PyTree:
+        # pool_a.centroids: (N, B) — centroid of each parent's MAP cell
+        # repertoire.centroids: (C, B)
+        dists_sq = jnp.sum(
+            (pool_a.centroids[:, None, :] - repertoire.centroids[None, :, :]) ** 2,
+            axis=-1,
+        )  # (N, C)
+
+        occupied = repertoire.is_occupied()  # (C,)
+        log_weights = -dists_sq / self.temperature  # (N, C)
+        log_weights = jnp.where(occupied[None, :], log_weights, -jnp.inf)
+
+        if self.exclude_self:
+            C = repertoire.num_centroids
+            self_mask = pool_a.niche_ids[:, None] == jnp.arange(C, dtype=pool_a.niche_ids.dtype)[None, :]
+            log_weights = jnp.where(self_mask, -jnp.inf, log_weights)
+
+        N = log_weights.shape[0]
+        keys = jr.split(key, N)
+        # jr.categorical applies Gumbel-max trick — equivalent to sampling from softmax
+        indices = jax.vmap(jr.categorical)(keys, log_weights)  # (N,)
+
+        return jax.tree.map(lambda g: g[indices], repertoire.genotypes)
+
+
+class NearestNeighborPairing(PairingStrategy):
+    """
+    Deterministically selects the closest occupied cell in centroid space.
+    exclude_self: skip the parent's own cell (default True, otherwise distance is 0).
+    """
+    exclude_self: bool = True
+
+    def __call__(
+        self,
+        repertoire: MapElitesRepertoire,
+        pool_a: MapElitesRepertoire,
+        key: jax.Array,  # unused but kept for uniform interface
+    ) -> PyTree:
+        dists_sq = jnp.sum(
+            (pool_a.centroids[:, None, :] - repertoire.centroids[None, :, :]) ** 2,
+            axis=-1,
+        )  # (N, C)
+
+        occupied = repertoire.is_occupied()  # (C,)
+        masked_dists = jnp.where(occupied[None, :], dists_sq, jnp.inf)
+
+        if self.exclude_self:
+            C = repertoire.num_centroids
+            self_mask = pool_a.niche_ids[:, None] == jnp.arange(C, dtype=pool_a.niche_ids.dtype)[None, :]
+            masked_dists = jnp.where(self_mask, jnp.inf, masked_dists)
+
+        indices = jnp.argmin(masked_dists, axis=-1)  # (N,)
+        return jax.tree.map(lambda g: g[indices], repertoire.genotypes)

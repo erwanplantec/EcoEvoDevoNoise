@@ -9,6 +9,8 @@ from jaxtyping import Float, PyTree
 from functools import partial
 
 from .mutation import MutationFunction
+from .crossover import CrossoverFunction
+from .pairing import PairingStrategy, RandomPairing
 from .mapelites import MapElitesRepertoire
 from ..intervention import Intervention
 from ..tasks.core import Task
@@ -25,15 +27,17 @@ class TrainState(PyTreeNode):
     key: jax.Array
     intervention_prms: PyTree|None
 
-def make_train_fn(repertoire_cls: type[MapElitesRepertoire], 
-                  mutation_fn: MutationFunction, 
-                  task: Task, 
+def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
+                  mutation_fn: MutationFunction,
+                  task: Task,
                   policy_fctry: Callable[[RNGKey], Policy],
                   N: int,
                   K: int,
                   train_steps: int,
                   centroids: jax.Array,
                   *,
+                  crossover_fn: CrossoverFunction|None=None,
+                  pairing_fn: PairingStrategy|None=None,
                   metrics_fn: Callable|None=None,
                   intervention_fn: Intervention|None=None,
                   nb_devices: int|None=None,
@@ -69,15 +73,30 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
     )
     mutation_fn = jax.vmap(mutation_fn) if not mutation_fn_is_batched else mutation_fn
     mutation_fn = jax.jit(mutation_fn, out_shardings=sharding) #type:ignore
+
+    # resolve crossover: if provided, build vmapped operator and resolve pairing
+    _do_crossover = crossover_fn is not None
+    if _do_crossover:
+        _pairing_fn = pairing_fn if pairing_fn is not None else RandomPairing()
+        batched_crossover_fn = jax.jit(jax.vmap(crossover_fn))
     # ---
     @eqx.filter_jit
     def _train_step(state: TrainState, step: int)->tuple[TrainState,dict|None]:
-        
-        new_key, key_intervention, key_sample, key_mut, key_task, key_add, key_eval = jr.split(state.key, 7)
+
+        if _do_crossover:
+            new_key, key_intervention, key_sample, key_pair, key_cross, key_mut, key_task, key_add, key_eval = jr.split(state.key, 9)
+        else:
+            new_key, key_intervention, key_sample, key_mut, key_task, key_add, key_eval = jr.split(state.key, 7)
 
         repertoire_sample: MapElitesRepertoire = state.repertoire.select(key_sample, N)
         parents_infos = repertoire_cls.extract_parents_data(repertoire_sample)
-        genotypes = mutation_fn(repertoire_sample.genotypes, jr.split(key_mut,N), repertoire_sample.genotype_infos)
+
+        if _do_crossover:
+            pool_b_genotypes = _pairing_fn(state.repertoire, repertoire_sample, key_pair)
+            crossed_genotypes = batched_crossover_fn(repertoire_sample.genotypes, pool_b_genotypes, jr.split(key_cross, N))
+            genotypes = mutation_fn(crossed_genotypes, jr.split(key_mut, N), repertoire_sample.genotype_infos)
+        else:
+            genotypes = mutation_fn(repertoire_sample.genotypes, jr.split(key_mut,N), repertoire_sample.genotype_infos)
         fitnesses, descriptors, task_extra_scores = batched_eval_fn(genotypes, jr.split(key_task,N), state.intervention_prms)
         repertoire, repertoire_infos = state.repertoire.add(batch_of_genotypes=genotypes, 
                                                             batch_of_fitnesses=fitnesses, 

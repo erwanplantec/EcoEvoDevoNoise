@@ -15,7 +15,7 @@ import pandas as pd
 import shutil
 import os
 
-from src.qd import REPERTOIRES, MUTATIONS, METRICS, compute_cvt_centroids, make_evaluation_fn
+from src.qd import REPERTOIRES, MUTATIONS, CROSSOVERS, PAIRINGS, METRICS, compute_cvt_centroids, make_evaluation_fn
 from src.intervention import INTERVENTIONS, Intervention
 from src.qd.train import make_train_fn
 from src.policy import POLICIES
@@ -65,6 +65,24 @@ def make_task(cfg, policy)->Task:
     return task
 
 
+def make_crossover_fn(cfg):
+    crossover_cfg = cfg.get("crossover", None)
+    if crossover_cfg is None:
+        return None
+    cls = CROSSOVERS.get(crossover_cfg["which"])
+    assert cls is not None, f"Unknown crossover: {crossover_cfg['which']}"
+    return cls(**get_kwargs(crossover_cfg))
+
+
+def make_pairing_fn(cfg):
+    pairing_cfg = cfg.get("pairing", None)
+    if pairing_cfg is None:
+        return None
+    cls = PAIRINGS.get(pairing_cfg["which"])
+    assert cls is not None, f"Unknown pairing strategy: {pairing_cfg['which']}"
+    return cls(**get_kwargs(pairing_cfg))
+
+
 def make_intervention_fn(cfg)->Intervention|None:
     intervention_cfg = cfg.get("intervention", None)
     if intervention_cfg is None:
@@ -96,6 +114,8 @@ def run(cfg: dict,
 
     # 1. define repertoire and mutation function
     repertoire_cls, mutation_fn, centroids = make_algo(cfg)
+    crossover_fn = make_crossover_fn(cfg)
+    pairing_fn = make_pairing_fn(cfg)
 
     # 2. define policy
     policy, policy_fctry = make_policy(cfg, has_evolvable_mutation_rate=cfg["mutation"]["which"]=="evolvable")
@@ -159,15 +179,17 @@ def run(cfg: dict,
 
         train_fn = make_train_fn(repertoire_cls,
                                  mutation_fn,
-                                 task, 
+                                 task,
                                  policy_fctry,
                                  centroids=centroids,
                                  N=cfg["N"],
                                  K=cfg["K"],
                                  nb_init_genotypes=cfg.get("nb_init_genotypes", cfg["N"]),
+                                 crossover_fn=crossover_fn,
+                                 pairing_fn=pairing_fn,
                                  metrics_fn=metrics_fn,
                                  intervention_fn=intervention_fn,
-                                 logger=logger, 
+                                 logger=logger,
                                  train_steps=cfg["train_steps"],
                                  return_trace=False,
                                  repertoire_kwargs=get_kwargs(cfg["repertoire"]),
