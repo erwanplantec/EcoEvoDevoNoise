@@ -7,6 +7,41 @@ import jax.numpy as jnp
 import jax.random as jr
 from jaxtyping import Float
 
+class WarmupViabilityIntervention(Intervention):
+    """Restrict niches to a circular zone for `warmup` steps, then lift all constraints."""
+    # ------------------------------------------------------------------
+    center: jax.Array
+    width: float
+    warmup: int
+    # ------------------------------------------------------------------
+    def __init__(self, warmup: int, width: float = 0.1, center: tuple[float, float] = (0.5, 0.5)):
+        self.center = jnp.asarray(center)
+        self.width = width
+        self.warmup = warmup
+    # ------------------------------------------------------------------
+    def __call__(self, state: TrainState, key: jax.Array) -> TrainState:
+        repertoire = state.repertoire
+
+        def _intervene(repertoire):
+            dists = jnp.linalg.norm(repertoire.centroids - self.center[None], axis=-1)
+            viability_msk = dists < self.width
+            return empty_cells(repertoire, ~viability_msk)
+
+        repertoire = jax.lax.cond(
+            state.steps < self.warmup,
+            _intervene,
+            lambda r: r,
+            repertoire,
+        )
+        return state.replace(repertoire=repertoire)
+    # ------------------------------------------------------------------
+    def sample_state(self, key: jax.Array, shape=()):
+        return None
+    # ------------------------------------------------------------------
+    def init(self, key: jax.Array):
+        return None
+
+
 class FixedViabilityZone(Intervention):
     # ------------------------------------------------------------------
     width: float
