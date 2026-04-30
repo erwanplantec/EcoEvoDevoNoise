@@ -26,11 +26,12 @@ class GRNDynamicalTask(Task):
     high_bound: float
     threshold: float
     count_mode: str
+    wall_mode: str         # "block" | "fail"
     # ------------------------------------------------------------------
     def __init__(self, prms_to_policy: Callable, n_bd_genes: int, T: int,
                  threshold: float = 0.5, count_mode: str = "threshold",
                  maze: str = "empty", dt: float=0.03, low_bound: float=0.0,
-                 high_bound: float=1.0):
+                 high_bound: float=1.0, wall_mode: str = "block"):
         super().__init__(prms_to_policy)
         self.n_bd_genes = n_bd_genes
         self.T = T
@@ -39,41 +40,61 @@ class GRNDynamicalTask(Task):
         self.high_bound = high_bound
         self.threshold = threshold
         self.count_mode = count_mode
+        self.wall_mode = wall_mode
         from kheperax.tasks.main import KheperaxConfig
         cfg = KheperaxConfig.get_default_for_map(maze)
         self.walls = cfg.maze.walls
     # ------------------------------------------------------------------
-    def _apply_walls(self, s_old: jax.Array, s_new: jax.Array) -> jax.Array:
-        """Revert BD genes if the move in expression space crosses a maze wall."""
+    def _apply_walls(self, s_old: jax.Array, s_new: jax.Array) -> tuple[jax.Array, jax.Array]:
+        """Check wall crossing; revert BD genes and return (s_constrained, crossed)."""
         from kheperax.simu.geoms import Segment, Pos
         n = self.n_bd_genes
-        p_old = Pos(x=s_old[:n].mean(), y=s_old[n:2*n].mean())#type:ignore
-        p_new = Pos(x=s_new[:n].mean(), y=s_new[n:2*n].mean())#type:ignore
+        p_old = Pos(x=s_old[:n].mean(), y=s_old[n:2*n].mean())  #type:ignore
+        p_new = Pos(x=s_new[:n].mean(), y=s_new[n:2*n].mean())  #type:ignore
         move_seg = Segment(p1=p_old, p2=p_new)
         crossed = jnp.any(jax.vmap(move_seg.check_intersection_with)(self.walls))
         s_reverted = s_new.at[:2*n].set(s_old[:2*n])
-        return jax.lax.select(crossed, s_reverted, s_new)
+        return jax.lax.select(crossed, s_reverted, s_new), crossed
     # ------------------------------------------------------------------
     def eval(self, policy_prms: PyTree, key: jax.Array, outer_infos: PyTree) -> tuple[jax.Array, jax.Array, PyTree | None]:
         grn = self.prms_to_policy(policy_prms)
         key_init, key_scan = jr.split(key)
         s0 = grn.init(key_init, outer_infos)
 
-        def _step(s, k):
-            ds = grn(None, s, k)
-            s_new = jnp.clip(s + self.dt * ds, self.low_bound, self.high_bound)
-            s_new = self._apply_walls(s, s_new)
-            return s_new, s_new
+        if self.wall_mode == "block":
+            def _step(s, k):
+                ds = grn(None, s, k)
+                s_new = jnp.clip(s + self.dt * ds, self.low_bound, self.high_bound)
+                s_new, _ = self._apply_walls(s, s_new)
+                return s_new, s_new
 
-        s_final, trace = jax.lax.scan(_step, s0, jr.split(key_scan, self.T))
+            s_final, trace = jax.lax.scan(_step, s0, jr.split(key_scan, self.T))
+            ever_failed = jnp.zeros((), dtype=jnp.bool)
+
+        else:  # "fail"
+            def _step_fail(carry, k):  # type: ignore[misc]
+                s, ever_crossed = carry
+                ds = grn(None, s, k)
+                s_new = jnp.clip(s + self.dt * ds, self.low_bound, self.high_bound)
+                s_new, crossed = self._apply_walls(s, s_new)
+                return (s_new, ever_crossed | crossed), s_new
+
+            (s_final, ever_failed), trace = jax.lax.scan(
+                _step_fail, (s0, jnp.zeros((), dtype=jnp.bool)), jr.split(key_scan, self.T)
+            )
+
         # trace: (T, M)
-
         fitness = jnp.exp(-trace.mean())
 
         n = self.n_bd_genes
         bd0 = s_final[:n].mean()
         bd1 = s_final[n:2*n].mean()
         bd = jnp.asarray([bd0, bd1])
+
+        # in fail mode, zero out fitness and BD if any wall was touched
+        fitness = jax.lax.select(ever_failed, jnp.zeros(()), fitness)
+        bd = jax.lax.select(ever_failed, jnp.zeros((2,)), bd)
+
         return fitness, bd, {"phenotype": s_final}
     # ------------------------------------------------------------------
 
