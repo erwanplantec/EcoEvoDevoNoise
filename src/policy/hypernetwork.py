@@ -47,9 +47,11 @@ class HyperNetworkPolicy(CTRNNPolicy):
     sigma: float|jax.Array
     latent_dims: int
     latent_distribution: str
+    latent_is_parameter: bool
+    latent_mean: jax.Array|None
     # ---
     def __init__(self, latent_dims: int=16, dt: float=0.1, T: float=1.0, sigma: float=1.0, sigma_is_parameter: bool=False, 
-                 latent_distribution: str="normal", final_activation: str="id", activation: str="tanh", *, key: jax.Array):
+                 latent_distribution: str="normal", final_activation: str="id", activation: str="tanh", latent_is_parameter: bool=False, *, key: jax.Array):
         super().__init__(dt, T)
         k1, k2, k3, k4, k5, k6, k7, k8, k9 = jr.split(key, 9)
         self.latent_dims = latent_dims
@@ -74,6 +76,11 @@ class HyperNetworkPolicy(CTRNNPolicy):
         ])
         self.logtau = jr.normal(k8, (32,))
         self.bias = jr.normal(k9, (32,))
+        self.latent_is_parameter = latent_is_parameter
+        if latent_is_parameter:
+            self.latent_mean = jnp.zeros((self.latent_dims,))
+        else:
+            self.latent_mean = None
     # ---
     def init(self, key: jax.Array, outer_infos: PyTree) -> PolicyState:
         z = self.sample_latent(key)
@@ -83,8 +90,12 @@ class HyperNetworkPolicy(CTRNNPolicy):
         return CTRNN(v=jnp.zeros_like(tau), W=w, b=self.bias, mask=jnp.ones(tau.shape, dtype=bool), tau=tau, gain=gain)
     # ---
     def sample_latent(self, key: jax.Array):
+        if self.latent_is_parameter:
+            zmean = self.latent_mean
+        else:
+            zmean = jnp.zeros((self.latent_dims,))
         if self.latent_distribution=="normal":
-            z = jr.normal(key, (self.latent_dims,)) * self.sigma
+            z = zmean + jr.normal(key, (self.latent_dims,)) * self.sigma
         elif self.latent_distribution=="lognormal":
             z = jr.lognormal(key, jnp.clip(self.sigma, 1e-6), (self.latent_dims,))
         else:
