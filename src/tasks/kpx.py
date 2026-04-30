@@ -21,6 +21,13 @@ register_target_maze(
  )
 
 register_target_maze(
+     name = "door_locked",
+     segments = [Segment(Pos(0.5, 0.0), Pos(0.5, 1.0))],
+     target_pos = (0.9,0.9),
+     target_radius = 0.05
+ )
+
+register_target_maze(
      name = "door_small",
      segments = [Segment(Pos(0.5, 0.0), Pos(0.5, 0.4)),
                  Segment(Pos(0.5, 0.6), Pos(0.5, 1.0))],
