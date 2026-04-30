@@ -68,7 +68,7 @@ class GRNDynamicalTask(Task):
         s_final, trace = jax.lax.scan(_step, s0, jr.split(key_scan, self.T))
         # trace: (T, M)
 
-        fitness = trace.mean()
+        fitness = jnp.exp(-trace.mean())
 
         n = self.n_bd_genes
         bd0 = s_final[:n].mean()
