@@ -11,6 +11,9 @@ from jaxtyping import PyTree
 # Dynamical GRN task
 # ---------------------------------------------------------------------------
 
+lb = -1e-4
+ub = 1 + 1e-4
+
 class GRNDynamicalTask(Task):
     """
     Runs a GRN policy for T steps, integrating ds into s.
@@ -30,8 +33,8 @@ class GRNDynamicalTask(Task):
     # ------------------------------------------------------------------
     def __init__(self, prms_to_policy: Callable, n_bd_genes: int, T: int,
                  threshold: float = 0.5, count_mode: str = "threshold",
-                 maze: str = "empty", dt: float=0.03, low_bound: float=0.0,
-                 high_bound: float=1.0, wall_mode: str = "block"):
+                 maze: str = "empty", dt: float=0.03, low_bound: float=lb,
+                 high_bound: float=ub, wall_mode: str = "block"):
         super().__init__(prms_to_policy)
         self.n_bd_genes = n_bd_genes
         self.T = T
