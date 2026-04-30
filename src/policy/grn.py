@@ -28,5 +28,5 @@ class GRN(Policy):
     # ------------------------------------------------------------------
     def init(self, key: jax.Array, outer_infos: PyTree) -> jax.Array:
         """Return zero initial gene expression state."""
-        return jnp.zeros(self.M)
+        return self.s0
         
