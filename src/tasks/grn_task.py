@@ -95,7 +95,7 @@ class GRNDynamicalTask(Task):
         bd = jnp.asarray([bd0, bd1])
 
         # in fail mode, zero out fitness and BD if any wall was touched
-        fitness = jax.lax.select(ever_failed, jnp.zeros(()), fitness)
+        fitness = jax.lax.select(ever_failed, -jnp.inf, fitness)
         bd = jax.lax.select(ever_failed, jnp.zeros((2,)), bd)
 
         return fitness, bd, {"phenotype": s_final}
