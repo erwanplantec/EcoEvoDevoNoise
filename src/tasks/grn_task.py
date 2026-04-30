@@ -68,10 +68,7 @@ class GRNDynamicalTask(Task):
         s_final, trace = jax.lax.scan(_step, s0, jr.split(key_scan, self.T))
         # trace: (T, M)
 
-        if self.count_mode == "threshold":
-            fitness = (trace > self.threshold).mean()
-        else:  # "sum"
-            fitness = trace.mean()
+        fitness = trace.mean()
 
         n = self.n_bd_genes
         bd0 = s_final[:n].mean()
