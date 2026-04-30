@@ -51,6 +51,23 @@ register_target_maze(
      target_radius = 0.05
  )
 
+def _make_multi_door_segments(k: int, door_half_width: float = 0.05) -> list:
+    """k vertical walls evenly spaced in [0,1], each with an xsmall door at y=0.5."""
+    segments = []
+    for i in range(1, k + 1):
+        x = i / (k + 1)
+        segments.append(Segment(Pos(x, -0.1), Pos(x, 0.5 - door_half_width)))
+        segments.append(Segment(Pos(x, 0.5 + door_half_width), Pos(x, 1.1)))
+    return segments
+
+for _k in range(2, 7):
+    register_target_maze(
+        name=f"multi_door_{_k}",
+        segments=_make_multi_door_segments(_k),
+        target_pos=(0.9, 0.9),
+        target_radius=0.05,
+    )
+
 class KheperaxInterfaceState(PyTreeNode):
     #-------------------------------------------------------------------
     on_left_motor: jax.Array
