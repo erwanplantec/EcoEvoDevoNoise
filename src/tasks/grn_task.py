@@ -11,8 +11,8 @@ from jaxtyping import PyTree
 # Dynamical GRN task
 # ---------------------------------------------------------------------------
 
-lb = -1e-4
-ub = 1 + 1e-4
+lb = 0.0001
+ub = 0.9999
 
 class GRNDynamicalTask(Task):
     """
