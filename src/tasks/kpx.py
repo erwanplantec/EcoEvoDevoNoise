@@ -15,7 +15,7 @@ from flax.struct import PyTreeNode
 
 register_target_maze(
      name = "empty",
-     segments = [Segment(Pos(.1,.0), Pos(1.0, 1.0))],
+     segments = [Segment(p1=Pos(1.,.0), p2=Pos(1.0, 1.0))],
      target_pos = (0.9,0.9),
      target_radius = 0.05
  )
