@@ -9,7 +9,6 @@ class GRN(Policy):
     M: int
     J: jax.Array
     alpha: jax.Array
-    s0: jax.Array
     sigma: float
     bias: jax.Array
     # ------------------------------------------------------------------
@@ -18,7 +17,6 @@ class GRN(Policy):
         kJ, ka = jr.split(key)
         self.J = jr.normal(kJ, (self.M, self.M))
         self.alpha = jnp.ones(nb_genes)
-        self.s0 = jnp.zeros(nb_genes)
         self.bias = jnp.zeros(nb_genes)
         self.sigma = sigma
     # ------------------------------------------------------------------
@@ -28,5 +26,5 @@ class GRN(Policy):
     # ------------------------------------------------------------------
     def init(self, key: jax.Array, outer_infos: PyTree) -> jax.Array:
         """Return zero initial gene expression state."""
-        return self.s0
+        return jnp.zeros(self.M)
         
