@@ -12,7 +12,6 @@ class GRN(Policy):
     s0: jax.Array
     sigma: float
     bias: jax.Array
-    logtau: jax.Array
     # ------------------------------------------------------------------
     def __init__(self, nb_genes: int, sigma: float, key: jax.Array):
         self.M = nb_genes
@@ -22,12 +21,10 @@ class GRN(Policy):
         self.s0 = jnp.zeros(nb_genes)
         self.bias = jnp.zeros(nb_genes)
         self.sigma = sigma
-        self.logtau = jnp.zeros((self.M,))
     # ------------------------------------------------------------------
     def __call__(self, obs: PyTree, state: jax.Array, key: jax.Array) -> jax.Array:
         """One GRN step. Returns ds — the full derivative vector (shape M,)."""
-        tau = jnp.exp(self.logtau)
-        return (1/tau) * (-self.alpha * state + jnn.tanh(jnp.dot(self.J, state)) + self.bias + self.sigma * jr.normal(key, (self.M,)))
+        return -self.alpha * state + jnn.tanh(jnp.dot(self.J, state)) + self.bias + self.sigma * jr.normal(key, (self.M,))
     # ------------------------------------------------------------------
     def init(self, key: jax.Array, outer_infos: PyTree) -> jax.Array:
         """Return zero initial gene expression state."""
