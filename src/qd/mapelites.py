@@ -36,6 +36,7 @@ class ParentData(PyTreeNode):
 
 class NicheInfos(PyTreeNode):
     # ---
+    visit_count: jax.Array
     discovery_step: jax.Array
     discovery_from: jax.Array
     last_addition_step: jax.Array
@@ -46,7 +47,8 @@ class NicheInfos(PyTreeNode):
         return cls(discovery_step=jnp.asarray(jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32),
                    discovery_from=jnp.asarray(jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32),
                    last_addition_step=jnp.asarray(jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32),
-                   last_addition_from=jnp.asarray(jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32))
+                   last_addition_from=jnp.asarray(jnp.iinfo(jnp.uint32).max, dtype=jnp.uint32),
+                   visit_count=jnp.zeros((), dtype=jnp.uint32))
 
 class UpdateInfos(PyTreeNode):
     # ----
@@ -125,7 +127,9 @@ class MapElitesRepertoire(Repertoire):
 
         num_centroids = self.centroids.shape[0]
 
-        current_fitnesses = jnp.where(jr.bernoulli(k1, self.replace_probability, (num_centroids,)), -jnp.inf,  self.fitnesses)[batch_of_indices]
+        fitness_mask = jr.bernoulli(k1, self.replace_probability, (num_centroids,)) & (self.genotype_infos.age>self.max_age)
+        modified_fitnesses = jnp.where(fitness_mask, -jnp.inf,  self.fitnesses)
+        current_fitnesses = modified_fitnesses[batch_of_indices]
 
         addition_condition = batch_of_fitnesses >= current_fitnesses
 
@@ -171,10 +175,11 @@ class MapElitesRepertoire(Repertoire):
         is_updated = jnp.zeros(num_centroids, dtype=jnp.bool).at[batch_of_indices].set(True)
 
         niche_infos = NicheInfos(
+            visit_count=self.niche_infos.visit_count+is_updated.astype(jnp.uint32),
             discovery_step=jnp.where(discovered_niches, self.step, self.niche_infos.discovery_step), #type:ignore
             discovery_from=jnp.where(discovered_niches, updated_from, self.niche_infos.discovery_from),
             last_addition_step=jnp.where(is_updated, self.step, self.niche_infos.last_addition_step), #type:ignore
-            last_addition_from=jnp.where(is_updated, updated_from, self.niche_infos.last_addition_from)
+            last_addition_from=jnp.where(is_updated, updated_from, self.niche_infos.last_addition_from),
         )
 
         new_parents_infos = jax.tree.map(lambda a, b: a.at[batch_of_indices].set(b),
@@ -182,7 +187,7 @@ class MapElitesRepertoire(Repertoire):
                                          batch_of_parents_infos)
         
         new_ages = jnp.where(~jnp.isinf(new_fitnesses), (self.genotype_infos.age+1).at[batch_of_indices].set(1), 0)
-        new_fitnesses = jnp.where(new_ages>self.max_age, -jnp.inf, new_fitnesses)
+        new_fitnesses = jnp.where(self.genotype_infos.age>self.max_age, -jnp.inf, new_fitnesses)
         new_fitnesses = jnp.where(jr.bernoulli(k3, self.extinction_probability, new_fitnesses.shape), -jnp.inf, new_fitnesses)
 
         new_genotype_infos = GenotypeInfos(generation=self.genotype_infos.generation.at[batch_of_indices].set(batch_of_parents_infos.infos.generation+1),
