@@ -81,6 +81,46 @@ class LocalPairing(PairingStrategy):
         return jax.tree.map(lambda g: g[indices], repertoire.genotypes)
 
 
+class RadiusPairing(PairingStrategy):
+    """
+    Samples a second parent uniformly at random from occupied cells
+    within a fixed radius in centroid space.
+    If no occupied cell falls within the radius, falls back to the nearest occupied cell.
+    exclude_self: mask out the parent's own cell.
+    """
+    radius: float
+    exclude_self: bool = True
+
+    def __call__(
+        self,
+        repertoire: MapElitesRepertoire,
+        pool_a: MapElitesRepertoire,
+        key: jax.Array,
+    ) -> PyTree:
+        dists = jnp.sqrt(jnp.sum(
+            (pool_a.centroids[:, None, :] - repertoire.centroids[None, :, :]) ** 2,
+            axis=-1,
+        ))  # (N, C)
+
+        occupied = repertoire.is_occupied()  # (C,)
+        in_radius = (dists < self.radius) & occupied[None, :]  # (N, C)
+
+        if self.exclude_self:
+            C = repertoire.num_centroids
+            self_mask = pool_a.niche_ids[:, None] == jnp.arange(C, dtype=pool_a.niche_ids.dtype)[None, :]
+            in_radius = in_radius & ~self_mask
+
+        # uniform weights inside radius; fall back to nearest if radius is empty
+        has_neighbor = in_radius.any(axis=-1, keepdims=True)  # (N, 1)
+        fallback = jnp.where(occupied[None, :], -dists, jnp.inf)  # nearest occupied
+        log_weights = jnp.where(in_radius, 0.0, -jnp.inf)         # uniform in radius
+        log_weights = jnp.where(has_neighbor, log_weights, fallback)
+
+        N = log_weights.shape[0]
+        indices = jax.vmap(jr.categorical)(jr.split(key, N), log_weights)  # (N,)
+        return jax.tree.map(lambda g: g[indices], repertoire.genotypes)
+
+
 class NearestNeighborPairing(PairingStrategy):
     """
     Deterministically selects the closest occupied cell in centroid space.
