@@ -302,7 +302,7 @@ if __name__ == '__main__':
     parser.add_argument("-n", "--name", default="", type=str)
     parser.add_argument("-r", "--reps", default=1, type=int)
     parser.add_argument("-s", "--seed", default=0, type=int)
-    parser.add_argument("-fcf", "--full_ckpt_frequency", type=int, default=1_000)
+    parser.add_argument("-fcf", "--full_ckpt_frequency", type=int, default=500)
     parser.add_argument("-kac", "--keep_ckpts", action="store_true")
     parser.add_argument("-sf", "--sample_frequency", type=int, default=-1)
     parser.add_argument("-ss", "--sample_size", type=int, default=16)

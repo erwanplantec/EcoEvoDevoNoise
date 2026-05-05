@@ -148,7 +148,7 @@ type Policy = PyTree
 
 class KheperaxQDTask(Task):
     #-------------------------------------------------------------------
-    def __init__(self, prms_to_policy: Callable, interface: str="se", fitness: str="energy",
+    def __init__(self, prms_to_policy: Callable, interface: str="direct", fitness: str="energy",
                  map: str="standard", descriptor: str="xy", max_steps: int=500,
                  nb_lasers: int=16, lasers_topo: str="around", max_neuron_force: float=1.0,
                  make_quad: bool=False, max_x: float=1.0, max_y: float=1.0, action_noise: float=0.0,
