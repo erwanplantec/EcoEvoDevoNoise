@@ -1,5 +1,6 @@
 from jaxtyping import PyTree
 from numpy import exp
+from jax.flatten_util import ravel_pytree
 
 from .mapelites import MapElitesRepertoire, ParentData as MEParentData, UpdateInfos
 from .spe_mapelites import SpecialisationRepertoire, SpeUpdateInfos, ParentData as SpeParentData
@@ -8,6 +9,27 @@ from .train import TrainState, Genotype
 
 import jax
 import jax.numpy as jnp
+
+def avg_genetic_distance(state: TrainState) -> jax.Array:
+    """Mean pairwise Euclidean distance between all occupied genotypes."""
+    repertoire = state.repertoire
+    occupied = ~jnp.isinf(repertoire.fitnesses)  # (C,)
+    flat_genotypes = jax.vmap(lambda g: ravel_pytree(g)[0])(repertoire.genotypes)  # (C, G)
+    # zero out unoccupied so they don't contribute to the sum
+    flat_genotypes = jnp.where(occupied[:, None], flat_genotypes, 0.0)
+    # pairwise squared distances (C, C)
+    dists = jnp.sqrt(jnp.sum(
+        (flat_genotypes[:, None, :] - flat_genotypes[None, :, :]) ** 2,
+        axis=-1,
+    ))
+    # mask out pairs involving unoccupied cells
+    pair_mask = occupied[:, None] & occupied[None, :]  # (C, C)
+    nb_occupied = occupied.sum()
+    nb_pairs = nb_occupied * (nb_occupied - 1)
+    return jnp.where(nb_pairs > 0,
+                     jnp.sum(jnp.where(pair_mask, dists, 0.0)) / nb_pairs,
+                     0.0)
+
 
 def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array, descriptors: jax.Array,
                     repertoire_infos: UpdateInfos, parents_infos: MEParentData, fitness_offset: float=0.0):
@@ -39,17 +61,18 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
     avg_gen = sum_gen / nb_occupied
 
     metrics = {
-        "coverage": coverage, 
+        "coverage": coverage,
         "qd_score": qd_score,
         "exp_qd_score": exp_qd_score,
-        "avg_fitness": avg_fitness, 
-        "best_fitness": best_fitness, 
+        "avg_fitness": avg_fitness,
+        "best_fitness": best_fitness,
         "nb_genotypes_added": nb_genotypes_added,
         "avg_discovery_dist": avg_discovery_dist,
         "avg_addition_dist": avg_addition_dist,
         "max_generation": max_gen,
         "sum_generation": sum_gen,
-        "avg_generation": avg_gen
+        "avg_generation": avg_gen,
+        "avg_genetic_distance": avg_genetic_distance(state),
     }
 
     if hasattr(genotypes, "sigma"):
