@@ -3,6 +3,7 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import equinox as eqx
+from jax.flatten_util import ravel_pytree
 from jaxtyping import PyTree
 
 from .mapelites import MapElitesRepertoire
@@ -115,6 +116,50 @@ class RadiusPairing(PairingStrategy):
         fallback = jnp.where(occupied[None, :], -dists, jnp.inf)  # nearest occupied
         log_weights = jnp.where(in_radius, 0.0, -jnp.inf)         # uniform in radius
         log_weights = jnp.where(has_neighbor, log_weights, fallback)
+
+        N = log_weights.shape[0]
+        indices = jax.vmap(jr.categorical)(jr.split(key, N), log_weights)  # (N,)
+        return jax.tree.map(lambda g: g[indices], repertoire.genotypes)
+
+
+class GeneticDistancePairing(PairingStrategy):
+    """
+    Samples a second parent uniformly from occupied cells whose flattened
+    genotype is within Euclidean distance max_dist of the first parent's genotype.
+    Falls back to the nearest genotype if no cell falls within max_dist.
+    """
+    max_dist: float
+    exclude_self: bool = True
+
+    def __call__(
+        self,
+        repertoire: MapElitesRepertoire,
+        pool_a: MapElitesRepertoire,
+        key: jax.Array,
+    ) -> PyTree:
+        # flatten all genotypes to (C, G) and (N, G)
+        flat_repertoire = jax.vmap(lambda g: ravel_pytree(g)[0])(repertoire.genotypes)   # (C, G)
+        flat_pool_a     = jax.vmap(lambda g: ravel_pytree(g)[0])(pool_a.genotypes)       # (N, G)
+
+        # pairwise euclidean distances (N, C)
+        dists = jnp.sqrt(jnp.sum(
+            (flat_pool_a[:, None, :] - flat_repertoire[None, :, :]) ** 2,
+            axis=-1,
+        ))
+
+        occupied = repertoire.is_occupied()  # (C,)
+        in_range = (dists < self.max_dist) & occupied[None, :]  # (N, C)
+
+        if self.exclude_self:
+            C = repertoire.num_centroids
+            self_mask = pool_a.niche_ids[:, None] == jnp.arange(C, dtype=pool_a.niche_ids.dtype)[None, :]
+            in_range = in_range & ~self_mask
+
+        # uniform within range; fall back to nearest if range is empty
+        has_neighbor = in_range.any(axis=-1, keepdims=True)  # (N, 1)
+        log_weights = jnp.where(in_range, 0.0, -jnp.inf)
+        fallback_weights = jnp.where(occupied[None, :], -dists, jnp.inf)
+        log_weights = jnp.where(has_neighbor, log_weights, fallback_weights)
 
         N = log_weights.shape[0]
         indices = jax.vmap(jr.categorical)(jr.split(key, N), log_weights)  # (N,)

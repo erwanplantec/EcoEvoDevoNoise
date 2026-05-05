@@ -1,7 +1,7 @@
 from .ga import GeneticAlgorithmRepertoire
 from .mutation import AnnealedMutation, EvolvableMutation, MutationFunction, ContinuousMutation
 from .crossover import CrossoverFunction, UniformCrossover, ArithmeticCrossover, SinglePointCrossover
-from .pairing import PairingStrategy, RandomPairing, LocalPairing, NearestNeighborPairing, RadiusPairing
+from .pairing import PairingStrategy, RandomPairing, LocalPairing, NearestNeighborPairing, RadiusPairing, GeneticDistancePairing
 from .mapelites import MapElitesRepertoire
 from .spe_mapelites import SpecialisationRepertoire
 from .stochastic_spe import StochasticSpecialisationRepertoire
@@ -49,6 +49,7 @@ PAIRINGS = {
     "local":    LocalPairing,
     "nearest":  NearestNeighborPairing,
     "radius":   RadiusPairing,
+    "genetic":  GeneticDistancePairing,
 }
 
 METRICS = {
