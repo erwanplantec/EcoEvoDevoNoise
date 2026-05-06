@@ -223,6 +223,9 @@ def run(cfg: dict,
             except:
                 pass
 
+    with open(f"{group_data_folder}/cfg.yml") as file:
+        yaml.dump(cfg, file)
+        
     shutil.make_archive(group_data_folder, "zip", "data", f"{group_data_folder.split("/")[-1]}")
     shutil.rmtree(group_data_folder)
 
