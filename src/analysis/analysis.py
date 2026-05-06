@@ -93,15 +93,36 @@ def _build_components(cfg: dict):
     )
 
 
+def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, components: dict):
+    """Run all analyses for a single seed. Add per-seed figures and metrics here."""
+    print(f"  Analysing seed {seed} …")
+
+    metrics = dict()
+
+
 def main(run_name: str):
     run_folder = _resolve_run(run_name)
     print(f"Analysing run: {run_folder}")
+
+    plots_dir = run_folder / "plots"
+    plots_dir.mkdir(exist_ok=True)
+    print(f"Plots directory: {plots_dir}")
 
     cfg = _load_cfg(run_folder, run_name)
     print(f"Config loaded: {list(cfg.keys())}")
 
     components = _build_components(cfg)
     print("Components built:", list(components.keys()))
+
+    seed_folders = sorted(
+        [d for d in run_folder.iterdir() if d.is_dir() and d.name.isdigit()],
+        key=lambda d: int(d.name)
+    )
+    print(f"Found {len(seed_folders)} seed(s): {[int(d.name) for d in seed_folders]}")
+
+    for seed_folder in seed_folders:
+        seed = int(seed_folder.name)
+        analyse_seed(seed, seed_folder, plots_dir, cfg, components)
 
 
 
