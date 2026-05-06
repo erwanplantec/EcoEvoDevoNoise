@@ -71,6 +71,10 @@ def _load_cfg(run_folder: Path, run_name: str) -> dict:
         raise RuntimeError(f"No wandb runs found with group='{run_name}'")
 
     cfg = dict(runs[0].config)
+    try:
+        cfg["mutation"]["mut_rate"] = float(cfg["mutation"]["mut_rate"])
+    except:
+        pass
     with open(cfg_path, "w") as f:
         yaml.dump(cfg, f)
     print(f"Config recovered from wandb and saved to {cfg_path}")
