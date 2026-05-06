@@ -14,6 +14,7 @@ from functools import partial
 import pandas as pd
 import shutil
 import os
+import _pickle as pickle
 
 from src.qd import REPERTOIRES, MUTATIONS, CROSSOVERS, PAIRINGS, METRICS, compute_cvt_centroids, make_evaluation_fn
 from src.intervention import INTERVENTIONS, Intervention
@@ -199,7 +200,6 @@ def run(cfg: dict,
         
         if log:
             assert logger is not None
-            cfg["key_data"] = jr.key_data(key)
             logger.init(cfg, group=group)
 
         final_state, _ = jax.block_until_ready(train_fn(key))
@@ -223,8 +223,8 @@ def run(cfg: dict,
             except:
                 pass
 
-    with open(f"{group_data_folder}/cfg.yml", "w") as file:
-        yaml.dump(cfg, file)
+    with open(f"{group_data_folder}/cfg.pkl", "wb") as file:
+        pickle.dump(cfg, file)
         
     shutil.make_archive(group_data_folder, "zip", "data", f"{group_data_folder.split("/")[-1]}")
     shutil.rmtree(group_data_folder)

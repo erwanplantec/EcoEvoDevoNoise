@@ -1,8 +1,25 @@
 import pickle
 import zipfile
 from pathlib import Path
+import jax, jax.numpy as jnp, jax.random as jr
+import numpy as np
 
 import yaml
+
+from .utils import to_numpy, compute_distribution
+
+from .species import make_species_analysis
+from .counterfactual import build_cf_components, counterfactual_analysis
+
+import matplotlib.pyplot as plt
+import matplotlib as mpl
+plt.style.use("fivethirtyeight")
+mpl.rcParams["axes.facecolor"] = "#ffffff"
+#mpl.rcParams["axes.edgecolor"] = "#ffffff"
+mpl.rcParams["figure.facecolor"] = "#ffffff"
+mpl.rcParams["savefig.dpi"] = 300
+prop_cycle = mpl.rcParams['axes.prop_cycle']
+cycle_colors = prop_cycle.by_key()['color']
 
 
 DATA_DIR = Path("data")
@@ -39,11 +56,11 @@ def _load_cfg(run_folder: Path, run_name: str) -> dict:
     If missing, recover it from wandb by finding a run whose group == run_name.
     The recovered config is saved as cfg.yml for future use.
     """
-    cfg_path = run_folder / "cfg.yml"
+    cfg_path = run_folder / "cfg.pkl"
 
     if cfg_path.exists():
-        with open(cfg_path) as f:
-            return yaml.safe_load(f)
+        with open(cfg_path, "rb") as f:
+            return pickle.load(f)
 
     print(f"cfg.yml not found — querying wandb for group '{run_name}' …")
     import wandb
@@ -78,7 +95,21 @@ def _build_components(cfg: dict):
     intervention_fn = make_intervention_fn(cfg)
     evaluation_fn = make_evaluation_fn(cfg, task, mutation_fn, intervention_fn) #type:ignore
 
+    eval_fn = jax.jit(lambda g, k: task.eval(g, k, None))
+    def mut_eval_fn(g, k):
+        km, ke = jr.split(k)
+        return eval_fn(mutation_fn(g, km), ke)
+
+    n = 128
+    # k_eval(genotypes, key): for each genotype, sample n evaluations
+    k_eval = jax.jit(lambda g, k: jax.vmap(eval_fn, in_axes=(None,0))(g, jr.split(k, n)))
+    k_mut_eval = jax.jit(lambda g, k: jax.vmap(mut_eval_fn, in_axes=(None,0))(g, jr.split(k, n)))
+
+    batched_k_eval = jax.jit(jax.vmap(k_eval, in_axes=(0,None)))
+    batched_k_mut_eval = jax.jit(jax.vmap(k_mut_eval, in_axes=(0,None)))
+
     return dict(
+        cfg             = cfg,
         repertoire_cls  = repertoire_cls,
         mutation_fn     = mutation_fn,
         crossover_fn    = crossover_fn,
@@ -90,17 +121,69 @@ def _build_components(cfg: dict):
         intervention_fn = intervention_fn,
         evaluation_fn   = evaluation_fn,
         centroids       = centroids,
+        k_eval          = k_eval,
+        k_mut_eval      = k_mut_eval,
+        batched_k_mut_eval = batched_k_mut_eval,
+        batched_k_eval  = batched_k_eval
     )
 
 
-def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, components: dict):
+
+def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, components: dict, 
+                 do_cf_analysis: bool, do_species_analysis: bool):
     """Run all analyses for a single seed. Add per-seed figures and metrics here."""
     print(f"  Analysing seed {seed} …")
 
-    metrics = dict()
+    metrics_path = seed_folder / "metrics.pkl"
+    if metrics_path.exists():
+        with open(metrics_path, "rb") as f:
+            metrics = pickle.load(f)
+        print(f"  Loaded existing metrics from {metrics_path}")
+    else:
+        metrics = dict()
+
+    # load the last ckpt (either "data.pkl" or "gen-x.pkl" with max x)
+    ckpt_dir = seed_folder / "ckpts"
+    pkl_files = sorted(ckpt_dir.glob("*.pkl"))
+    if not pkl_files:
+        print(f"  No checkpoints found in {ckpt_dir}, skipping.")
+        return
+
+    def _step(p: Path) -> int:
+        stem = p.stem
+        return int(stem.split("-")[1]) if "-" in stem else 0
+
+    last_pkl = max(pkl_files, key=_step)
+    print(f"  Loading checkpoint: {last_pkl.name}")
+    with open(last_pkl, "rb") as f:
+        ckpt = pickle.load(f)
+    repertoire = ckpt.repertoire
+    occupied = ~np.isinf(repertoire.fitnesses)
+    genotypes = jax.tree.map(lambda x: x[occupied], repertoire.genotypes)
+
+    _, all_m_samples, _ = to_numpy(components["batched_k_mut_eval"](genotypes, jr.key(0)))
+    _, all_d_samples, _ = to_numpy(components["batched_k_eval"](genotypes, jr.key(0)))
+
+    all_m = np.stack([compute_distribution(m, repertoire.centroids) for m in all_m_samples])
+    all_d = np.stack([compute_distribution(d, repertoire.centroids) for d in all_d_samples])
+
+    if do_species_analysis:
+        species_analysis = make_species_analysis(genotypes, all_m, all_d, repertoire.centroids)
+        metrics["species"] = species_analysis
+
+    if do_cf_analysis:
+        metrics["counterfactual"] = counterfactual_analysis(genotypes, components)
+
+    with open(metrics_path, "wb") as f:
+        pickle.dump(metrics, f)
+    print(f"  Metrics saved to {metrics_path}")
 
 
-def main(run_name: str):
+
+
+def main(run_name: str, 
+         do_cf_analysis: bool,
+         do_species_analysis: bool):
     run_folder = _resolve_run(run_name)
     print(f"Analysing run: {run_folder}")
 
@@ -114,6 +197,11 @@ def main(run_name: str):
     components = _build_components(cfg)
     print("Components built:", list(components.keys()))
 
+    if do_cf_analysis:
+        print("Building counterfactual eval functions …")
+        build_cf_components(components, min_val=1e-3)
+        print("Counterfactual components ready.")
+
     seed_folders = sorted(
         [d for d in run_folder.iterdir() if d.is_dir() and d.name.isdigit()],
         key=lambda d: int(d.name)
@@ -122,7 +210,8 @@ def main(run_name: str):
 
     for seed_folder in seed_folders:
         seed = int(seed_folder.name)
-        analyse_seed(seed, seed_folder, plots_dir, cfg, components)
+        analyse_seed(seed, seed_folder, plots_dir, cfg, components,
+                     do_cf_analysis=do_cf_analysis, do_species_analysis=do_species_analysis)
 
 
 
@@ -130,5 +219,7 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("run_name")
+    parser.add_argument("--cf",      action="store_true", help="Run counterfactual analysis")
+    parser.add_argument("--species", action="store_true", help="Run species analysis")
     args = parser.parse_args()
-    main(args.run_name)
+    main(args.run_name, do_cf_analysis=args.cf, do_species_analysis=args.species)
