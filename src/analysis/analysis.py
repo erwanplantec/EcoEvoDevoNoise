@@ -66,7 +66,7 @@ def _load_cfg(run_folder: Path, run_name: str) -> dict:
     print(f"cfg.yml not found — querying wandb for group '{run_name}' …")
     import wandb
     api = wandb.Api()
-    runs = list(api.runs("erpl/ednn/", filters={"group": run_name}))
+    runs = list(api.runs("erpl/ednn", filters={"group": run_name}))
     if not runs:
         raise RuntimeError(f"No wandb runs found with group='{run_name}'")
 
