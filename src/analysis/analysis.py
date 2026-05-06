@@ -3,6 +3,7 @@ import zipfile
 from pathlib import Path
 import jax, jax.numpy as jnp, jax.random as jr
 import numpy as np
+from scipy import stats
 
 import yaml
 
@@ -127,10 +128,44 @@ def _build_components(cfg: dict):
         batched_k_eval  = batched_k_eval
     )
 
+def analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis):
+    metrics = {}
+
+    occupied = ~np.isinf(repertoire.fitnesses)
+    genotypes = jax.tree.map(lambda x: x[occupied], repertoire.genotypes)
+
+    _, all_m_samples, _ = to_numpy(components["batched_k_mut_eval"](genotypes, jr.key(0)))
+    _, all_d_samples, _ = to_numpy(components["batched_k_eval"](genotypes, jr.key(0)))
+
+    all_m = np.stack([compute_distribution(m, repertoire.centroids) for m in all_m_samples])
+    all_d = np.stack([compute_distribution(d, repertoire.centroids) for d in all_d_samples])
+
+    m_entropies = stats.entropy(all_m, axis=-1)
+    d_entropies = stats.entropy(all_d, axis=-1)
+
+    metrics["m_samples"] = all_m_samples
+    metrics["d_samples"] = all_d_samples
+    metrics["ms"] = all_m
+    metrics["ds"] = all_d
+    metrics["H(m)"] = m_entropies
+    metrics["H(d)"] = d_entropies
+    metrics["avg(H(m))"] = np.mean(m_entropies)
+    metrics["avg(H(d))"] = np.mean(d_entropies)
+
+    if do_species_analysis:
+        species_analysis = make_species_analysis(genotypes, all_m, all_d, repertoire.centroids)
+        metrics["species"] = species_analysis
+
+    if do_cf_analysis:
+        metrics["counterfactual"] = counterfactual_analysis(genotypes, components)
+
+    return metrics
+
+
 
 
 def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, components: dict, 
-                 do_cf_analysis: bool, do_species_analysis: bool):
+                 do_cf_analysis: bool, do_species_analysis: bool, do_samples_analysis: bool):
     """Run all analyses for a single seed. Add per-seed figures and metrics here."""
     print(f"  Analysing seed {seed} …")
 
@@ -158,21 +193,23 @@ def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, compo
     with open(last_pkl, "rb") as f:
         ckpt = pickle.load(f)
     repertoire = ckpt.repertoire
-    occupied = ~np.isinf(repertoire.fitnesses)
-    genotypes = jax.tree.map(lambda x: x[occupied], repertoire.genotypes)
 
-    _, all_m_samples, _ = to_numpy(components["batched_k_mut_eval"](genotypes, jr.key(0)))
-    _, all_d_samples, _ = to_numpy(components["batched_k_eval"](genotypes, jr.key(0)))
+    metrics["last_ckpt"] = analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis)
 
-    all_m = np.stack([compute_distribution(m, repertoire.centroids) for m in all_m_samples])
-    all_d = np.stack([compute_distribution(d, repertoire.centroids) for d in all_d_samples])
-
-    if do_species_analysis:
-        species_analysis = make_species_analysis(genotypes, all_m, all_d, repertoire.centroids)
-        metrics["species"] = species_analysis
-
-    if do_cf_analysis:
-        metrics["counterfactual"] = counterfactual_analysis(genotypes, components)
+    if do_samples_analysis:
+        samples_dir = seed_folder / "samples"
+        sample_files = sorted(samples_dir.glob("*.pkl"), key=_step)
+        if not sample_files:
+            print(f"  No sample files found in {samples_dir}, skipping samples analysis.")
+        else:
+            metrics["samples"] = {}
+            for sample_pkl in sample_files:
+                step = _step(sample_pkl)
+                print(f"  Analysing sample step={step} …")
+                with open(sample_pkl, "rb") as f:
+                    sample_ckpt = pickle.load(f)
+                s_rep = sample_ckpt.repertoire
+                metrics["samples"][step] = analyse_sample(s_rep, components, do_cf_analysis, do_species_analysis)
 
     with open(metrics_path, "wb") as f:
         pickle.dump(metrics, f)
@@ -181,9 +218,10 @@ def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, compo
 
 
 
-def main(run_name: str, 
+def main(run_name: str,
          do_cf_analysis: bool,
-         do_species_analysis: bool):
+         do_species_analysis: bool,
+         do_samples_analysis: bool = False):
     run_folder = _resolve_run(run_name)
     print(f"Analysing run: {run_folder}")
 
@@ -211,7 +249,8 @@ def main(run_name: str,
     for seed_folder in seed_folders:
         seed = int(seed_folder.name)
         analyse_seed(seed, seed_folder, plots_dir, cfg, components,
-                     do_cf_analysis=do_cf_analysis, do_species_analysis=do_species_analysis)
+                     do_cf_analysis=do_cf_analysis, do_species_analysis=do_species_analysis,
+                     do_samples_analysis=do_samples_analysis)
 
 
 
@@ -221,5 +260,7 @@ if __name__ == "__main__":
     parser.add_argument("run_name")
     parser.add_argument("--cf",      action="store_true", help="Run counterfactual analysis")
     parser.add_argument("--species", action="store_true", help="Run species analysis")
+    parser.add_argument("--samples", action="store_true", help="Run analysis on samples")
     args = parser.parse_args()
-    main(args.run_name, do_cf_analysis=args.cf, do_species_analysis=args.species)
+    main(args.run_name, do_cf_analysis=args.cf, do_species_analysis=args.species,
+         do_samples_analysis=args.samples)

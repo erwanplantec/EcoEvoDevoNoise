@@ -6,7 +6,7 @@ import numpy as np
 
 def build_cf_components(
     components: dict,
-    n_values: int = 5,
+    n_values: int = 32,
     min_val: float = 1e-3,
     n_samples: int = 128,
 ) -> dict:
