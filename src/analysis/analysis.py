@@ -136,6 +136,9 @@ def analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis):
     metrics = {}
 
     occupied = ~np.isinf(repertoire.fitnesses)
+    if not np.any(occupied):
+        print("  Repertoire is empty, skipping.")
+        return metrics
     genotypes = jax.tree.map(lambda x: x[occupied], repertoire.genotypes)
 
     _, all_m_samples, _ = to_numpy(components["batched_k_mut_eval"](genotypes, jr.key(0)))
@@ -164,8 +167,6 @@ def analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis):
         metrics["counterfactual"] = counterfactual_analysis(genotypes, components)
 
     return metrics
-
-
 
 
 def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, components: dict, 
@@ -218,8 +219,6 @@ def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, compo
     with open(metrics_path, "wb") as f:
         pickle.dump(metrics, f)
     print(f"  Metrics saved to {metrics_path}")
-
-
 
 
 def main(run_name: str,
