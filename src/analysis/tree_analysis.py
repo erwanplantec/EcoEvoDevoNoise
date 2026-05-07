@@ -2,6 +2,11 @@
 tree_analysis.py — Detect and characterise transient cluster lineages (sprouts)
 in evolutionary trajectories projected onto PC space.
 
+Lineage reconstruction goes backwards from the last time step (tree top).
+Each active tip searches for its closest predecessor centroid; centroids at t-1
+that are not claimed by any tip start their own new lineages (they had no
+descendants → sprout endpoints).
+
 Usage
 -----
 from src.analysis.tree_analysis import sprout_analysis
@@ -20,210 +25,197 @@ from sklearn.cluster import DBSCAN
 # Data structures
 # ---------------------------------------------------------------------------
 
+from dataclasses import dataclass, field
+
 @dataclass
 class Lineage:
-    born:        int              # step index (not step value) at which lineage appeared
-    died:        int | None       # step index at which it disappeared (None = still alive)
-    centroids:   list = field(default_factory=list)   # centroid in PC space at each observed step
-    sizes:       list = field(default_factory=list)   # number of members at each observed step
-    step_values: list = field(default_factory=list)   # actual step values (time axis)
+    tip_step_idx:  int              # step index (into sorted steps) where this lineage ends (top of branch)
+    root_step_idx: int | None       # step index where it merges into a longer lineage (None = reaches t=0)
+    centroids:     list = field(default_factory=list)  # centroid positions, ordered tip → root
+    step_values:   list = field(default_factory=list)  # actual step values, ordered tip → root
 
     def lifespan(self) -> int:
-        """Duration in number of steps."""
-        return self.died - self.born + 1
+        """Duration in number of steps (tip to root inclusive)."""
+        return len(self.centroids)
 
     def extent(self) -> float:
-        """Max displacement of centroid from birth position."""
+        """Max displacement of centroid from tip position."""
         c0 = np.array(self.centroids[0])
         return float(max(np.linalg.norm(np.array(c) - c0) for c in self.centroids))
 
-    def mean_size(self) -> float:
-        return float(np.mean(self.sizes))
+
+def _nearest_predecessor(tip: np.ndarray, prev_centroids: np.ndarray, max_dist: float) -> int | None:
+    """Return index of closest centroid in prev_centroids within max_dist, or None."""
+    dists = np.linalg.norm(prev_centroids - tip, axis=-1)
+    idx = int(dists.argmin())
+    return idx if dists[idx] <= max_dist else None
 
 
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
-
-def _cluster_step(pcs: np.ndarray, eps: float, min_samples: int):
-    """
-    DBSCAN cluster a (N, D) PC array.
-    Returns (labels, centroids) where noise (label -1) is ignored and
-    centroids[k] is the mean of cluster k (0-indexed contiguously).
-    """
-    db = DBSCAN(eps=eps, min_samples=min_samples).fit(pcs)
-    labels_raw = db.labels_
-    cluster_ids = np.unique(labels_raw[labels_raw >= 0])
-
-    # remap to 0-indexed
-    remap = {old: new for new, old in enumerate(cluster_ids)}
-    labels = np.full_like(labels_raw, -1)
-    for old, new in remap.items():
-        labels[labels_raw == old] = new
-
-    centroids = np.array([pcs[labels == k].mean(axis=0)
-                          for k in range(len(cluster_ids))]) if len(cluster_ids) > 0 else np.empty((0, pcs.shape[1]))
-    return labels, centroids
-
-
-def _match_clusters(
-    centroids_prev: np.ndarray,
-    centroids_curr: np.ndarray,
-    max_dist: float,
-) -> dict[int, int]:
-    """
-    Nearest-neighbour matching between previous and current cluster centroids.
-    Each current cluster is matched to its closest previous cluster if within max_dist.
-    Multiple current clusters can match the same previous one (split events).
-    Returns {curr_k: prev_k} for matched pairs.
-    """
-    if len(centroids_prev) == 0 or len(centroids_curr) == 0:
-        return {}
-    diff = centroids_curr[:, None, :] - centroids_prev[None, :, :]  # (C_curr, C_prev, D)
-    dist = np.linalg.norm(diff, axis=-1)                             # (C_curr, C_prev)
-    nearest = dist.argmin(axis=1)                                    # (C_curr,)
-    return {int(curr_k): int(nearest[curr_k])
-            for curr_k in range(len(centroids_curr))
-            if dist[curr_k, nearest[curr_k]] <= max_dist}
-
-
-# ---------------------------------------------------------------------------
-# Main analysis
-# ---------------------------------------------------------------------------
-
-def sprout_analysis(
-    pcs_per_step: dict[int, np.ndarray],
-    eps: float = 10.0,
-    min_samples: int = 2,
+def reconstruct_lineages(
+    step_centroids: dict[int, np.ndarray],
+    step_sizes:     dict[int, np.ndarray],
     max_match_dist: float = 50.0,
-    sprout_max_lifespan: int = 3,
-) -> dict:
+) -> list[Lineage]:
     """
-    Detect transient cluster lineages (sprouts) in PC trajectories over time.
+    Reconstruct lineages by tracing backwards from the last time step.
 
-    Algorithm
-    ---------
-    1. At each sample step, DBSCAN-cluster genotypes in PC space.
-    2. Match clusters to the previous step via centroid proximity (Hungarian).
-    3. Track lineages: unmatched current clusters → born;
-                       unmatched previous clusters → died.
-    4. Sprout = lineage whose total lifespan ≤ sprout_max_lifespan steps.
+    At each step t going backwards:
+      - Each active tip finds its nearest centroid at t-1.
+      - Centroids at t-1 NOT claimed by any tip → they had no descendants at t
+        → they are lineage endpoints; start a new lineage from them.
+      - Active tips that find no predecessor within max_match_dist → their
+        lineage ends (e.g. cluster vanishes between samples).
 
     Parameters
     ----------
-    pcs_per_step       : dict  step_value -> (N_i, D) PC array
-    eps                : DBSCAN neighbourhood radius in PC space
-    min_samples        : DBSCAN min neighbours to form a core point
-    max_match_dist     : max centroid distance to accept a match across steps
-    sprout_max_lifespan: lineages lasting ≤ this many steps are labelled sprouts
+    step_centroids : dict step_value -> (K_t, D) centroid array
+    step_sizes     : dict step_value -> (K_t,) cluster sizes
+    max_match_dist : max centroid distance to accept a match
 
     Returns
     -------
-    dict:
-        "lineages"              : list[Lineage] — all detected lineages
-        "sprouts"               : list[Lineage] — short-lived lineages only
-        "n_lineages"            : int
-        "n_sprouts"             : int
-        "sprout_frequency"      : sprouts per inter-step interval
-        "sprout_lifespans"      : (n_sprouts,) lifespan in number of steps
-        "sprout_mean_lifespan"  : float
-        "sprout_extents"        : (n_sprouts,) max centroid displacement from birth
-        "sprout_mean_extent"    : float
-        "sprout_mean_size"      : float — mean cluster size averaged over sprout lifetime
-        "cluster_counts"        : dict step -> int, number of clusters at that step
+    list of Lineage objects, each tracing one branch tip-to-root.
     """
-    steps = sorted(pcs_per_step.keys())
+    steps = sorted(step_centroids.keys())
     n_steps = len(steps)
+    completed: list[Lineage] = []
 
-    # --- cluster each step ---
-    step_labels:    dict[int, np.ndarray] = {}
-    step_centroids: dict[int, np.ndarray] = {}
-    cluster_counts: dict[int, int]        = {}
+    # Initialise: one lineage tip per centroid at the last step
+    last_step = steps[-1]
+    active = [
+        Lineage(
+            tip_step_idx  = n_steps - 1,
+            root_step_idx = None,
+            centroids     = [step_centroids[last_step][k].copy()],
+            step_values   = [last_step],
+        )
+        for k in range(len(step_centroids[last_step]))
+    ]
 
-    for step in steps:
-        labels, centroids = _cluster_step(pcs_per_step[step], eps, min_samples)
-        step_labels[step]    = labels
-        step_centroids[step] = centroids
-        cluster_counts[step] = len(centroids)
+    # Walk backwards from second-to-last step to first
+    for t_idx in range(n_steps - 2, -1, -1):
+        step      = steps[t_idx]
+        prev_cents = step_centroids[step]   # centroids at this earlier step
 
-    # --- lineage tracking ---
-    # active: curr_cluster_id -> Lineage (alive at the current step)
-    active: dict[int, Lineage] = {}
-    all_lineages: list[Lineage] = []
-
-    for t_idx, step in enumerate(steps):
-        centroids_curr = step_centroids[step]
-        labels_curr    = step_labels[step]
-        n_curr         = len(centroids_curr)
-
-        if t_idx == 0:
-            for k in range(n_curr):
-                active[k] = Lineage(
-                    born=0, died=None,
-                    centroids=[centroids_curr[k].copy()],
-                    sizes=[int((labels_curr == k).sum())],
-                    step_values=[step],
-                )
+        if len(prev_cents) == 0:
+            # nothing to match — all active lineages end here
+            for lin in active:
+                lin.root_step_idx = t_idx + 1
+                completed.append(lin)
+            active = []
             continue
 
-        # match to previous step
-        prev_ids      = list(active.keys())
-        prev_cents    = np.array([active[pid].centroids[-1] for pid in prev_ids])
-        matches       = _match_clusters(prev_cents, centroids_curr, max_match_dist)
-        matched_prev  = set(matches.values())   # indices into prev_ids
-        matched_curr  = set(matches.keys())     # curr cluster ids
+        claimed = set()   # indices into prev_cents claimed by an active tip
 
-        new_active: dict[int, Lineage] = {}
+        still_active: list[Lineage] = []
+        for lin in active:
+            tip = np.array(lin.centroids[-1])
+            idx = _nearest_predecessor(tip, prev_cents, max_match_dist)
+            if idx is not None and idx not in claimed:
+                lin.centroids.append(prev_cents[idx].copy())
+                lin.step_values.append(step)
+                claimed.add(idx)
+                still_active.append(lin)
+            else:
+                # lineage ends — no close predecessor, or predecessor already claimed by another lineage
+                lin.root_step_idx = t_idx + 1
+                completed.append(lin)
 
-        # extend matched lineages
-        for curr_k, prev_idx in matches.items():
-            lin = active[prev_ids[prev_idx]]
-            lin.centroids.append(centroids_curr[curr_k].copy())
-            lin.sizes.append(int((labels_curr == curr_k).sum()))
-            lin.step_values.append(step)
-            new_active[curr_k] = lin
+        # Unclaimed centroids at this step → new lineage tips (sprout endpoints)
+        for k in range(len(prev_cents)):
+            if k not in claimed:
+                still_active.append(Lineage(
+                    tip_step_idx  = t_idx,
+                    root_step_idx = None,
+                    centroids     = [prev_cents[k].copy()],
+                    step_values   = [step],
+                ))
 
-        # kill unmatched previous lineages
-        for idx, prev_id in enumerate(prev_ids):
-            if idx not in matched_prev:
-                lin = active[prev_id]
-                lin.died = t_idx - 1
-                all_lineages.append(lin)
+        active = still_active
 
-        # birth unmatched current clusters
-        for curr_k in range(n_curr):
-            if curr_k not in matched_curr:
-                new_active[curr_k] = Lineage(
-                    born=t_idx, died=None,
-                    centroids=[centroids_curr[curr_k].copy()],
-                    sizes=[int((labels_curr == curr_k).sum())],
-                    step_values=[step],
-                )
+    # Lineages still active reach the first step (root of tree)
+    for lin in active:
+        lin.root_step_idx = 0
+        completed.append(lin)
 
-        active = new_active
+    return completed
 
-    # close lineages still alive at last step
-    for lin in active.values():
-        lin.died = n_steps - 1
-        all_lineages.append(lin)
 
-    # --- classify sprouts ---
-    sprouts = [lin for lin in all_lineages if lin.lifespan() <= sprout_max_lifespan]
+# ---------------------------------------------------------------------------
+# Statistics
+# ---------------------------------------------------------------------------
 
-    ls = np.array([s.lifespan()   for s in sprouts], dtype=float)
-    ex = np.array([s.extent()     for s in sprouts], dtype=float)
-    sz = np.array([s.mean_size()  for s in sprouts], dtype=float)
+def lineage_statistics(
+    lineages: list[Lineage],
+    sprout_max_lifespan: int = 3,
+) -> dict:
+    """
+    Compute summary statistics from a list of reconstructed lineages.
+
+    Sprouts are lineages whose lifespan (in number of steps) is ≤ sprout_max_lifespan.
+    Non-sprout lineages are referred to as 'main' lineages.
+
+    Parameters
+    ----------
+    lineages            : output of reconstruct_lineages
+    sprout_max_lifespan : lifespan threshold (inclusive) that marks a lineage as a sprout
+
+    Returns
+    -------
+    dict with keys:
+        n_lineages              total number of lineages
+        n_sprouts               number of sprout lineages
+        n_main                  number of non-sprout lineages
+        sprout_fraction         n_sprouts / n_lineages
+        sprout_frequency        sprouts per step interval (n_sprouts / n_intervals)
+        lineage_lifespans       array of all lifespan values
+        sprout_lifespans        array of sprout lifespan values
+        main_lifespans          array of main lineage lifespan values
+        mean_lineage_lifespan   mean over all lineages
+        mean_sprout_lifespan    mean over sprouts (nan if none)
+        mean_main_lifespan      mean over main lineages (nan if none)
+        sprout_extents          array of max centroid displacement for each sprout
+        mean_sprout_extent      mean extent (nan if none)
+        sprouts                 list[Lineage] — the sprout objects
+        main_lineages           list[Lineage] — the non-sprout objects
+    """
+    if len(lineages) == 0:
+        return {
+            "n_lineages": 0, "n_sprouts": 0, "n_main": 0,
+            "sprout_fraction": float("nan"), "sprout_frequency": 0.0,
+            "lineage_lifespans": np.array([]), "sprout_lifespans": np.array([]),
+            "main_lifespans": np.array([]),
+            "mean_lineage_lifespan": float("nan"),
+            "mean_sprout_lifespan": float("nan"), "mean_main_lifespan": float("nan"),
+            "sprout_extents": np.array([]), "mean_sprout_extent": float("nan"),
+            "sprouts": [], "main_lineages": [],
+        }
+
+    sprouts = [l for l in lineages if l.lifespan() <= sprout_max_lifespan]
+    main    = [l for l in lineages if l.lifespan() >  sprout_max_lifespan]
+
+    all_ls     = np.array([l.lifespan() for l in lineages], dtype=float)
+    sprout_ls  = np.array([l.lifespan() for l in sprouts],  dtype=float)
+    main_ls    = np.array([l.lifespan() for l in main],     dtype=float)
+    sprout_ex  = np.array([l.extent()   for l in sprouts],  dtype=float)
+
+    # n_intervals = max lifespan of any lineage minus 1 (proxy for total time span)
+    n_intervals = max(int(all_ls.max()) - 1, 1)
 
     return {
-        "lineages":             all_lineages,
-        "sprouts":              sprouts,
-        "n_lineages":           len(all_lineages),
-        "n_sprouts":            len(sprouts),
-        "sprout_frequency":     len(sprouts) / max(n_steps - 1, 1),
-        "sprout_lifespans":     ls,
-        "sprout_mean_lifespan": float(ls.mean()) if len(sprouts) > 0 else 0.0,
-        "sprout_extents":       ex,
-        "sprout_mean_extent":   float(ex.mean()) if len(sprouts) > 0 else 0.0,
-        "sprout_mean_size":     float(sz.mean()) if len(sprouts) > 0 else 0.0,
-        "cluster_counts":       cluster_counts,
+        "n_lineages":            len(lineages),
+        "n_sprouts":             len(sprouts),
+        "n_main":                len(main),
+        "sprout_fraction":       len(sprouts) / len(lineages),
+        "sprout_frequency":      len(sprouts) / n_intervals,
+        "lineage_lifespans":     all_ls,
+        "sprout_lifespans":      sprout_ls,
+        "main_lifespans":        main_ls,
+        "mean_lineage_lifespan": float(all_ls.mean()),
+        "mean_sprout_lifespan":  float(sprout_ls.mean()) if len(sprouts) > 0 else float("nan"),
+        "mean_main_lifespan":    float(main_ls.mean())   if len(main)    > 0 else float("nan"),
+        "sprout_extents":        sprout_ex,
+        "mean_sprout_extent":    float(sprout_ex.mean()) if len(sprouts) > 0 else float("nan"),
+        "sprouts":               sprouts,
+        "main_lineages":         main,
     }
