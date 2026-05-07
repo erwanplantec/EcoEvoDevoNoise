@@ -11,6 +11,7 @@ from .utils import to_numpy, compute_distribution
 
 from .species import make_species_analysis
 from .counterfactual import build_cf_components, counterfactual_analysis
+from .genetic import genetic_analysis
 
 import matplotlib.pyplot as plt
 import matplotlib as mpl
@@ -169,8 +170,9 @@ def analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis):
     return metrics
 
 
-def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, components: dict, 
-                 do_cf_analysis: bool, do_species_analysis: bool, do_samples_analysis: bool):
+def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, components: dict,
+                 do_cf_analysis: bool, do_species_analysis: bool, do_samples_analysis: bool,
+                 do_genetic_analysis: bool = False):
     """Run all analyses for a single seed. Add per-seed figures and metrics here."""
     print(f"  Analysing seed {seed} …")
 
@@ -201,20 +203,30 @@ def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, compo
 
     metrics["last_ckpt"] = analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis)
 
-    if do_samples_analysis:
+    if do_samples_analysis or do_genetic_analysis:
         samples_dir = seed_folder / "samples"
         sample_files = sorted(samples_dir.glob("*.pkl"), key=_step)
         if not sample_files:
-            print(f"  No sample files found in {samples_dir}, skipping samples analysis.")
+            print(f"  No sample files found in {samples_dir}, skipping.")
         else:
-            metrics["samples"] = {}
+            if do_samples_analysis:
+                metrics["samples"] = {}
+            samples_genotypes = {}
             for sample_pkl in sample_files:
                 step = _step(sample_pkl)
-                print(f"  Analysing sample step={step} …")
                 with open(sample_pkl, "rb") as f:
                     sample_ckpt = pickle.load(f)
                 s_rep = sample_ckpt.repertoire
-                metrics["samples"][step] = analyse_sample(s_rep, components, do_cf_analysis, do_species_analysis)
+                s_occupied = ~np.isinf(s_rep.fitnesses)
+                if do_samples_analysis:
+                    print(f"  Analysing sample step={step} …")
+                    metrics["samples"][step] = analyse_sample(s_rep, components, do_cf_analysis, do_species_analysis)
+                if do_genetic_analysis and np.any(s_occupied):
+                    samples_genotypes[step] = jax.tree.map(lambda x: x[s_occupied], s_rep.genotypes)
+
+            if do_genetic_analysis and samples_genotypes:
+                print("  Running genetic analysis across samples …")
+                metrics["genetic"] = genetic_analysis(samples_genotypes, seed_folder)
 
     with open(metrics_path, "wb") as f:
         pickle.dump(metrics, f)
@@ -224,7 +236,8 @@ def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, compo
 def main(run_name: str,
          do_cf_analysis: bool,
          do_species_analysis: bool,
-         do_samples_analysis: bool = False):
+         do_samples_analysis: bool = False,
+         do_genetic_analysis: bool = False):
     run_folder = _resolve_run(run_name)
     print(f"Analysing run: {run_folder}")
 
@@ -253,7 +266,7 @@ def main(run_name: str,
         seed = int(seed_folder.name)
         analyse_seed(seed, seed_folder, plots_dir, cfg, components,
                      do_cf_analysis=do_cf_analysis, do_species_analysis=do_species_analysis,
-                     do_samples_analysis=do_samples_analysis)
+                     do_samples_analysis=do_samples_analysis, do_genetic_analysis=do_genetic_analysis)
 
 
 
@@ -264,6 +277,7 @@ if __name__ == "__main__":
     parser.add_argument("--cf",      action="store_true", help="Run counterfactual analysis")
     parser.add_argument("--species", action="store_true", help="Run species analysis")
     parser.add_argument("--samples", action="store_true", help="Run analysis on samples")
+    parser.add_argument("--genetic", action="store_true", help="Run genetic PCA analysis across samples")
     args = parser.parse_args()
     main(args.run_name, do_cf_analysis=args.cf, do_species_analysis=args.species,
-         do_samples_analysis=args.samples)
+         do_samples_analysis=args.samples, do_genetic_analysis=args.genetic)
