@@ -1,3 +1,4 @@
+from jax.flatten_util import ravel_pytree
 from ..policy import Policy
 from .core import *
 
@@ -212,6 +213,9 @@ class KheperaxQDTask(Task):
             fitness = jr.lognormal(key_aux, sigma=1.0)
         elif self.fitness=="flat":
             fitness = jnp.zeros(())
+        elif self.fitness=="genotype":
+            flat_genotype, _ = ravel_pytree(policy_prms)
+            fitness = jnp.exp(-jnp.linalg.norm(flat_genotype))
         else:
             raise ValueError
         assert isinstance(fitness, jax.Array)
