@@ -13,7 +13,6 @@ result = sprout_analysis(pcs_per_step, eps=10., min_samples=2,
 from dataclasses import dataclass, field
 
 import numpy as np
-from scipy.optimize import linear_sum_assignment
 from sklearn.cluster import DBSCAN
 
 
@@ -73,15 +72,19 @@ def _match_clusters(
     max_dist: float,
 ) -> dict[int, int]:
     """
-    Hungarian matching between previous and current cluster centroids.
-    Returns {curr_k: prev_k} for matched pairs within max_dist.
+    Nearest-neighbour matching between previous and current cluster centroids.
+    Each current cluster is matched to its closest previous cluster if within max_dist.
+    Multiple current clusters can match the same previous one (split events).
+    Returns {curr_k: prev_k} for matched pairs.
     """
     if len(centroids_prev) == 0 or len(centroids_curr) == 0:
         return {}
-    diff = centroids_curr[:, None, :] - centroids_prev[None, :, :]  # (C, P, D)
-    dist = np.linalg.norm(diff, axis=-1)                             # (C, P)
-    row_ind, col_ind = linear_sum_assignment(dist)
-    return {int(r): int(c) for r, c in zip(row_ind, col_ind) if dist[r, c] <= max_dist}
+    diff = centroids_curr[:, None, :] - centroids_prev[None, :, :]  # (C_curr, C_prev, D)
+    dist = np.linalg.norm(diff, axis=-1)                             # (C_curr, C_prev)
+    nearest = dist.argmin(axis=1)                                    # (C_curr,)
+    return {int(curr_k): int(nearest[curr_k])
+            for curr_k in range(len(centroids_curr))
+            if dist[curr_k, nearest[curr_k]] <= max_dist}
 
 
 # ---------------------------------------------------------------------------
