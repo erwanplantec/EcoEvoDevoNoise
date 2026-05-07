@@ -91,7 +91,19 @@ def species_plot(Z, m_samples, d_samples):
     return fig, ax
 
 
-def cluster_js_divergences(labels: np.ndarray, all_m: np.ndarray) -> dict:
+def pairwise_js_matrix(all_m: np.ndarray) -> np.ndarray:
+    """Compute the upper-triangle pairwise JS divergence matrix (N, N), zero on diagonal."""
+    from .utils import js_divergence
+    N = len(all_m)
+    D = np.zeros((N, N))
+    for i in range(N):
+        for j in range(i + 1, N):
+            D[i, j] = D[j, i] = js_divergence(all_m[i], all_m[j])
+    return D
+
+
+def cluster_js_divergences(labels: np.ndarray, all_m: np.ndarray,
+                            D: np.ndarray | None = None) -> dict:
     """
     Compute inter- and within-cluster JS divergences from all pairwise JS values.
 
@@ -102,6 +114,7 @@ def cluster_js_divergences(labels: np.ndarray, all_m: np.ndarray) -> dict:
     ----------
     labels : (N,) integer cluster assignments from fcluster
     all_m  : (N, C) pre-computed distributions per individual
+    D      : optional (N, N) pre-computed pairwise JS matrix; computed if not provided
 
     Returns
     -------
@@ -109,25 +122,82 @@ def cluster_js_divergences(labels: np.ndarray, all_m: np.ndarray) -> dict:
         "inter" : average JS between members of different clusters
         "within": average JS between members of the same cluster (0.0 if all singletons)
     """
-    from .utils import js_divergence
+    if D is None:
+        D = pairwise_js_matrix(all_m)
 
-    N = len(all_m)
+    N = len(labels)
     within_total, within_count = 0.0, 0
     inter_total,  inter_count  = 0.0, 0
 
     for i in range(N):
         for j in range(i + 1, N):
-            d = js_divergence(all_m[i], all_m[j])
             if labels[i] == labels[j]:
-                within_total += d
+                within_total += D[i, j]
                 within_count += 1
             else:
-                inter_total += d
+                inter_total += D[i, j]
                 inter_count += 1
 
     return {
         "inter":  inter_total  / inter_count  if inter_count  > 0 else 0.0,
         "within": within_total / within_count if within_count > 0 else 0.0,
+    }
+
+
+def find_best_threshold(
+    Z: np.ndarray,
+    all_m: np.ndarray,
+    candidates: np.ndarray | None = None,
+    criterion: str = "distance",
+    D: np.ndarray | None = None,
+) -> dict:
+    """
+    Find the clustering threshold that maximises inter / within JS divergence ratio.
+
+    Pairwise JS divergences are computed once and reused across all candidate thresholds.
+
+    Parameters
+    ----------
+    Z          : linkage matrix (e.g. zg from _compute_linkages)
+    all_m      : (N, C) pre-computed distributions per individual
+    candidates : 1-D array of threshold values to try.
+                 Defaults to 20 values log-spaced between the 5th and 95th
+                 percentile of merge distances in Z.
+    criterion  : fcluster criterion (default "distance")
+
+    Returns
+    -------
+    dict with keys:
+        "best_threshold"  : float
+        "best_ratio"      : float
+        "n_clusters"      : int at best threshold
+        "ratios"          : (n_candidates,) array of inter/within ratios
+        "thresholds"      : (n_candidates,) candidate thresholds tried
+    """
+    if candidates is None:
+        d = Z[:, 2]
+        candidates = np.geomspace(np.percentile(d, 5) + 1e-10, np.percentile(d, 95), 20)
+
+    if D is None:
+        D = pairwise_js_matrix(all_m)
+
+    eps = 1e-10
+    ratios = np.zeros(len(candidates))
+    for k, t in enumerate(candidates):
+        labels = fcluster(Z, t, criterion=criterion)
+        divs   = cluster_js_divergences(labels, all_m, D=D)
+        ratios[k] = divs["inter"] / (divs["within"] + eps)
+
+    best_k = int(np.argmax(ratios))
+    best_t = candidates[best_k]
+    best_labels = fcluster(Z, best_t, criterion=criterion)
+
+    return {
+        "best_threshold": float(best_t),
+        "best_ratio":     float(ratios[best_k]),
+        "n_clusters":     int(best_labels.max()),
+        "ratios":         ratios,
+        "thresholds":     candidates,
     }
 
 
@@ -139,6 +209,9 @@ def make_species_analysis(genotypes, all_m, all_d, centroids, threshold: float =
     dendro_d = dendrogram(zd, no_plot=True)
 
     gclusters = fcluster(zg, 100, criterion="distance")
+
+    D_m = pairwise_js_matrix(all_m)
+    D_d = pairwise_js_matrix(all_d)
 
     return {
         "linkages":    {"genotype": zg, "mutational": zm, "developmental": zd},
@@ -154,6 +227,8 @@ def make_species_analysis(genotypes, all_m, all_d, centroids, threshold: float =
             "developmental": n_species_log_ratio(zd),
         },
         "n_species_genetic_dist": int(fcluster(zg, 100, criterion="distance").max()),
-        "cluster_js_mut":         cluster_js_divergences(gclusters, all_m),
-        "cluster_js_dev":         cluster_js_divergences(gclusters, all_d),
+        "cluster_js_mut":         cluster_js_divergences(gclusters, all_m, D=D_m),
+        "cluster_js_dev":         cluster_js_divergences(gclusters, all_d, D=D_d),
+        "best_threshold_mut":     find_best_threshold(zg, all_m, D=D_m),
+        "best_threshold_dev":     find_best_threshold(zg, all_d, D=D_d),
     }

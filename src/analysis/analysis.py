@@ -133,8 +133,9 @@ def _build_components(cfg: dict):
         batched_k_eval  = batched_k_eval
     )
 
-def analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis):
-    metrics = {}
+def analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis,
+                   existing: dict | None = None):
+    metrics = existing if existing is not None else {}
 
     occupied = ~np.isinf(repertoire.fitnesses)
     if not np.any(occupied):
@@ -142,27 +143,33 @@ def analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis):
         return metrics
     genotypes = jax.tree.map(lambda x: x[occupied], repertoire.genotypes)
 
-    _, all_m_samples, _ = to_numpy(components["batched_k_mut_eval"](genotypes, jr.key(0)))
-    _, all_d_samples, _ = to_numpy(components["batched_k_eval"](genotypes, jr.key(0)))
+    # reuse pre-computed samples and distributions if already present
+    have_samples = "ms" in metrics and "ds" in metrics
+    if have_samples:
+        print("  Reusing cached samples and distributions.")
+        all_m = metrics["ms"]
+        all_d = metrics["ds"]
+    else:
+        _, all_m_samples, _ = to_numpy(components["batched_k_mut_eval"](genotypes, jr.key(0)))
+        _, all_d_samples, _ = to_numpy(components["batched_k_eval"](genotypes, jr.key(0)))
 
-    all_m = np.stack([compute_distribution(m, repertoire.centroids) for m in all_m_samples])
-    all_d = np.stack([compute_distribution(d, repertoire.centroids) for d in all_d_samples])
+        all_m = np.stack([compute_distribution(m, repertoire.centroids) for m in all_m_samples])
+        all_d = np.stack([compute_distribution(d, repertoire.centroids) for d in all_d_samples])
 
-    m_entropies = stats.entropy(all_m, axis=-1)
-    d_entropies = stats.entropy(all_d, axis=-1)
+        m_entropies = stats.entropy(all_m, axis=-1)
+        d_entropies = stats.entropy(all_d, axis=-1)
 
-    metrics["m_samples"] = all_m_samples
-    metrics["d_samples"] = all_d_samples
-    metrics["ms"] = all_m
-    metrics["ds"] = all_d
-    metrics["H(m)"] = m_entropies
-    metrics["H(d)"] = d_entropies
-    metrics["avg(H(m))"] = np.mean(m_entropies)
-    metrics["avg(H(d))"] = np.mean(d_entropies)
+        metrics["m_samples"] = all_m_samples
+        metrics["d_samples"] = all_d_samples
+        metrics["ms"] = all_m
+        metrics["ds"] = all_d
+        metrics["H(m)"] = m_entropies
+        metrics["H(d)"] = d_entropies
+        metrics["avg(H(m))"] = np.mean(m_entropies)
+        metrics["avg(H(d))"] = np.mean(d_entropies)
 
     if do_species_analysis:
-        species_analysis = make_species_analysis(genotypes, all_m, all_d, repertoire.centroids)
-        metrics["species"] = species_analysis
+        metrics["species"] = make_species_analysis(genotypes, all_m, all_d, repertoire.centroids)
 
     if do_cf_analysis:
         metrics["counterfactual"] = counterfactual_analysis(genotypes, components)
@@ -201,7 +208,8 @@ def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, compo
         ckpt = pickle.load(f)
     repertoire = ckpt.repertoire
 
-    metrics["last_ckpt"] = analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis)
+    metrics["last_ckpt"] = analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis,
+                                           existing=metrics.get("last_ckpt"))
 
     if do_samples_analysis or do_genetic_analysis:
         samples_dir = seed_folder / "samples"
@@ -209,7 +217,7 @@ def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, compo
         if not sample_files:
             print(f"  No sample files found in {samples_dir}, skipping.")
         else:
-            if do_samples_analysis:
+            if "samples" not in metrics:
                 metrics["samples"] = {}
             samples_genotypes = {}
             for sample_pkl in sample_files:
@@ -220,7 +228,8 @@ def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, compo
                 s_occupied = ~np.isinf(s_rep.fitnesses)
                 if do_samples_analysis:
                     print(f"  Analysing sample step={step} …")
-                    metrics["samples"][step] = analyse_sample(s_rep, components, do_cf_analysis, do_species_analysis)
+                    metrics["samples"][step] = analyse_sample(s_rep, components, do_cf_analysis, do_species_analysis,
+                                                              existing=metrics["samples"].get(step))
                 if do_genetic_analysis and np.any(s_occupied):
                     samples_genotypes[step] = jax.tree.map(lambda x: x[s_occupied], s_rep.genotypes)
 
