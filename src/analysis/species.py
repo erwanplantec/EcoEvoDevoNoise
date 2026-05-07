@@ -91,41 +91,58 @@ def species_plot(Z, m_samples, d_samples):
     return fig, ax
 
 
-def inter_cluster_js_divergence(labels: np.ndarray, all_m: np.ndarray) -> float:
+def cluster_js_divergences(labels: np.ndarray, all_m: np.ndarray) -> dict:
     """
-    Average pairwise JS divergence between cluster mutational distributions.
+    Compute inter- and within-cluster JS divergences in one pass.
 
-    Each cluster's distribution is the equal mixture (mean) of its members'
-    pre-computed distributions.
+    For each cluster the mixture distribution is the mean of its members'
+    distributions. Inter-cluster JS is computed between mixture distributions;
+    within-cluster JS is the average pairwise JS between members of the same
+    cluster (weighted by number of pairs).
 
     Parameters
     ----------
     labels : (N,) integer cluster assignments from fcluster
-    all_m  : (N, C) pre-computed distributions over behavior space per individual
+    all_m  : (N, C) pre-computed distributions per individual
 
     Returns
     -------
-    Scalar: average pairwise JS divergence between cluster mixture distributions.
-    Returns 0.0 if there is only one cluster.
+    dict with keys:
+        "inter" : average pairwise JS between cluster mixtures (0.0 if <2 clusters)
+        "within": weighted average pairwise JS within clusters (0.0 if all singletons)
     """
     from .utils import js_divergence
 
     cluster_ids = np.unique(labels)
-    cluster_dists = []
+
+    # per-cluster: mixture distribution and list of member distributions
+    mixtures = []
+    members_list = []
     for c in cluster_ids:
-        mask = labels == c
-        cluster_dists.append(all_m[mask].mean(axis=0))
+        members = all_m[labels == c]
+        mixtures.append(members.mean(axis=0))
+        members_list.append(members)
 
-    n = len(cluster_dists)
-    if n < 2:
-        return 0.0
+    # inter-cluster: pairwise JS between mixtures
+    n_clusters = len(mixtures)
+    inter_total, inter_count = 0.0, 0
+    for i in range(n_clusters):
+        for j in range(i + 1, n_clusters):
+            inter_total += js_divergence(mixtures[i], mixtures[j])
+            inter_count += 1
+    inter = inter_total / inter_count if inter_count > 0 else 0.0
 
-    total, count = 0.0, 0
-    for i in range(n):
-        for j in range(i + 1, n):
-            total += js_divergence(cluster_dists[i], cluster_dists[j])
-            count += 1
-    return total / count
+    # within-cluster: pairwise JS between members of same cluster
+    within_total, within_count = 0.0, 0
+    for members in members_list:
+        n = len(members)
+        for i in range(n):
+            for j in range(i + 1, n):
+                within_total += js_divergence(members[i], members[j])
+                within_count += 1
+    within = within_total / within_count if within_count > 0 else 0.0
+
+    return {"inter": inter, "within": within}
 
 
 def make_species_analysis(genotypes, all_m, all_d, centroids, threshold: float = 1.15) -> dict:
@@ -151,6 +168,6 @@ def make_species_analysis(genotypes, all_m, all_d, centroids, threshold: float =
             "developmental": n_species_log_ratio(zd),
         },
         "n_species_genetic_dist": int(fcluster(zg, 100, criterion="distance").max()),
-        "inter_cluster_js_mut":   inter_cluster_js_divergence(gclusters, all_m),
-        "inter_cluster_js_dev":   inter_cluster_js_divergence(gclusters, all_d),
+        "cluster_js_mut":         cluster_js_divergences(gclusters, all_m),
+        "cluster_js_dev":         cluster_js_divergences(gclusters, all_d),
     }
