@@ -93,12 +93,10 @@ def species_plot(Z, m_samples, d_samples):
 
 def cluster_js_divergences(labels: np.ndarray, all_m: np.ndarray) -> dict:
     """
-    Compute inter- and within-cluster JS divergences in one pass.
+    Compute inter- and within-cluster JS divergences from all pairwise JS values.
 
-    For each cluster the mixture distribution is the mean of its members'
-    distributions. Inter-cluster JS is computed between mixture distributions;
-    within-cluster JS is the average pairwise JS between members of the same
-    cluster (weighted by number of pairs).
+    Within-cluster divergence: average JS over all pairs (i, j) where labels[i] == labels[j].
+    Between-cluster divergence: average JS over all pairs (i, j) where labels[i] != labels[j].
 
     Parameters
     ----------
@@ -108,41 +106,29 @@ def cluster_js_divergences(labels: np.ndarray, all_m: np.ndarray) -> dict:
     Returns
     -------
     dict with keys:
-        "inter" : average pairwise JS between cluster mixtures (0.0 if <2 clusters)
-        "within": weighted average pairwise JS within clusters (0.0 if all singletons)
+        "inter" : average JS between members of different clusters
+        "within": average JS between members of the same cluster (0.0 if all singletons)
     """
     from .utils import js_divergence
 
-    cluster_ids = np.unique(labels)
-
-    # per-cluster: mixture distribution and list of member distributions
-    mixtures = []
-    members_list = []
-    for c in cluster_ids:
-        members = all_m[labels == c]
-        mixtures.append(members.mean(axis=0))
-        members_list.append(members)
-
-    # inter-cluster: pairwise JS between mixtures
-    n_clusters = len(mixtures)
-    inter_total, inter_count = 0.0, 0
-    for i in range(n_clusters):
-        for j in range(i + 1, n_clusters):
-            inter_total += js_divergence(mixtures[i], mixtures[j])
-            inter_count += 1
-    inter = inter_total / inter_count if inter_count > 0 else 0.0
-
-    # within-cluster: pairwise JS between members of same cluster
+    N = len(all_m)
     within_total, within_count = 0.0, 0
-    for members in members_list:
-        n = len(members)
-        for i in range(n):
-            for j in range(i + 1, n):
-                within_total += js_divergence(members[i], members[j])
-                within_count += 1
-    within = within_total / within_count if within_count > 0 else 0.0
+    inter_total,  inter_count  = 0.0, 0
 
-    return {"inter": inter, "within": within}
+    for i in range(N):
+        for j in range(i + 1, N):
+            d = js_divergence(all_m[i], all_m[j])
+            if labels[i] == labels[j]:
+                within_total += d
+                within_count += 1
+            else:
+                inter_total += d
+                inter_count += 1
+
+    return {
+        "inter":  inter_total  / inter_count  if inter_count  > 0 else 0.0,
+        "within": within_total / within_count if within_count > 0 else 0.0,
+    }
 
 
 def make_species_analysis(genotypes, all_m, all_d, centroids, threshold: float = 1.15) -> dict:
