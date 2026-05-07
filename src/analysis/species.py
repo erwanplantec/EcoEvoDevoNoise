@@ -175,8 +175,7 @@ def find_best_threshold(
         "thresholds"      : (n_candidates,) candidate thresholds tried
     """
     if candidates is None:
-        d = Z[:, 2]
-        candidates = np.geomspace(np.percentile(d, 5) + 1e-10, np.percentile(d, 95), 20)
+        candidates = np.asarray([10, 50, 100, 150, 200])
 
     if D is None:
         D = pairwise_js_matrix(all_m)
