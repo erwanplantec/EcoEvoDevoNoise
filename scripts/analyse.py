@@ -39,10 +39,19 @@ def _load_pkl(data: bytes) -> TrainState:
     return pickle.loads(data)
 
 
-def iter_checkpoints(run_path: Path) -> list[tuple[int, int, TrainState]]:
+def iter_checkpoints(
+    run_path: Path,
+    seeds: list[int] | None = None,
+) -> list[tuple[int, int, TrainState]]:
     """
-    Yield (seed, step, state) for every checkpoint found in a run.
+    Return (seed, step, state) for every checkpoint found in a run.
     Handles both unzipped folders and zip archives.
+
+    Parameters
+    ----------
+    run_path : path to the run folder or zip (without .zip suffix)
+    seeds    : if given, only load checkpoints for these seed indices;
+               by default all seeds are loaded
     """
     records = []
 
@@ -55,6 +64,8 @@ def iter_checkpoints(run_path: Path) -> list[tuple[int, int, TrainState]]:
                 if len(parts) < 4:
                     continue
                 seed = int(parts[1])
+                if seeds is not None and seed not in seeds:
+                    continue
                 stem = Path(parts[-1]).stem
                 step = int(stem.split("-")[1]) if "-" in stem else 0
                 with zf.open(name) as f:
@@ -67,6 +78,8 @@ def iter_checkpoints(run_path: Path) -> list[tuple[int, int, TrainState]]:
             try:
                 seed = int(seed_dir.name)
             except ValueError:
+                continue
+            if seeds is not None and seed not in seeds:
                 continue
             for ckpt_dir in [seed_dir / "ckpts", seed_dir / "samples"]:
                 if not ckpt_dir.exists():
@@ -155,6 +168,10 @@ def main():
     parser.add_argument("run_name", help="Name of the run inside data/ (without .zip)")
     parser.add_argument("--data_dir", default="data", help="Root data directory")
     parser.add_argument("--out_dir", default="figures", help="Root output directory")
+    parser.add_argument(
+        "--seeds", nargs="+", type=int, metavar="SEED",
+        help="Seed indices to analyse (default: all seeds)"
+    )
     args = parser.parse_args()
 
     run_path = Path(args.data_dir) / args.run_name
@@ -162,7 +179,7 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"Loading checkpoints from {run_path} …")
-    records = iter_checkpoints(run_path)
+    records = iter_checkpoints(run_path, seeds=args.seeds)
     if not records:
         raise RuntimeError("No checkpoints found.")
     print(f"  {len(records)} checkpoint(s) found.")

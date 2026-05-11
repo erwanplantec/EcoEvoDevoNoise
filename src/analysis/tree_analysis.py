@@ -116,6 +116,11 @@ def reconstruct_lineages(
                 lin.step_values.append(step)
                 claimed.add(idx)
                 still_active.append(lin)
+            elif idx is not None :
+                lin.centroids.append(prev_cents[idx].copy())
+                lin.step_values.append(step)
+                completed.append(lin)
+                lin.root_step_idx = t_idx + 1
             else:
                 # lineage ends — no close predecessor, or predecessor already claimed by another lineage
                 lin.root_step_idx = t_idx + 1
@@ -218,4 +223,80 @@ def lineage_statistics(
         "mean_sprout_extent":    float(sprout_ex.mean()) if len(sprouts) > 0 else float("nan"),
         "sprouts":               sprouts,
         "main_lineages":         main,
+    }
+
+
+def branching_rates(
+    lineages: list[Lineage],
+    window: int = 5,
+    speciation_min_lifespan: int = 50,
+) -> dict:
+    """
+    Compute moving-average sprouting and speciation rates over the step grid.
+
+    A branching event is assigned to the step where a lineage first appears in
+    forward time (lineage.step_values[-1]).  Ancestral lineages that persist
+    from the very first recorded step (root_step_idx == 0) have no known
+    branching event and are excluded.
+
+    Sprouting rate    : moving average over ALL branching events — every new
+                        lineage, whether ephemeral or not.
+    Speciation rate   : moving average over branchings where the branch
+                        survives for at least `speciation_min_lifespan` actual
+                        training steps (step_values[0] - step_values[-1]).
+
+    Parameters
+    ----------
+    lineages                : output of reconstruct_lineages
+    window                  : smoothing window in number of grid steps (checkpoints)
+    speciation_min_lifespan : minimum duration in actual step units for a branch
+                              to count as a speciation event (default 50)
+
+    Returns
+    -------
+    dict with keys:
+        "steps"             : (T,) sorted array of actual step values (time axis)
+        "sprout_rate"       : (T,) moving average of all branching events per step
+        "speciation_rate"   : (T,) moving average of speciation events per step
+        "sprout_events"     : (T,) raw branching counts at each step
+        "speciation_events" : (T,) raw speciation counts at each step
+    """
+    all_steps = sorted({s for lin in lineages for s in lin.step_values})
+    if not all_steps:
+        empty = np.array([], dtype=float)
+        return {
+            "steps": empty,
+            "sprout_rate": empty,
+            "speciation_rate": empty,
+            "sprout_events": empty,
+            "speciation_events": empty,
+        }
+
+    step_to_idx   = {s: i for i, s in enumerate(all_steps)}
+    T             = len(all_steps)
+    sprout_counts     = np.zeros(T)
+    speciation_counts = np.zeros(T)
+
+    for lin in lineages:
+        if lin.root_step_idx == 0:
+            continue  # ancestral lineage — predates the observation window
+
+        branch_step       = lin.step_values[-1]           # forward-time first appearance
+        temporal_lifespan = lin.step_values[0] - branch_step  # actual training steps
+
+        idx = step_to_idx[branch_step]
+        sprout_counts[idx] += 1
+        if temporal_lifespan >= speciation_min_lifespan:
+            speciation_counts[idx] += 1
+
+    kernel          = np.ones(window) / window
+    sprout_rate     = np.convolve(sprout_counts,     kernel, mode="same")
+    speciation_rate = np.convolve(speciation_counts, kernel, mode="same")
+
+    return {
+        "steps":             np.array(all_steps, dtype=float),
+        "sprout_rate":       sprout_rate,
+        "speciation_rate":   speciation_rate,
+        "sprout_events":     sprout_counts,
+        "speciation_events": speciation_counts,
     }

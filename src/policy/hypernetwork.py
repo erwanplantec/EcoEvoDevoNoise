@@ -57,7 +57,7 @@ class HyperNetworkPolicy(CTRNNPolicy):
         self.latent_dims = latent_dims
         self.latent_distribution = latent_distribution
         self.sigma = sigma if not sigma_is_parameter else jnp.ones(())*sigma
-        act_fn = (lambda x: x) if final_activation=="id" else getattr(jnn, final_activation)
+        act_fn = (lambda x: x) if activation=="id" else getattr(jnn, activation)
         final_act_fn = (lambda x: x) if final_activation=="id" else getattr(jnn, final_activation)
         self.network = nn.Sequential([
             nn.Linear(latent_dims, 64, key=k1),
