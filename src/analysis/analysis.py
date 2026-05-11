@@ -246,7 +246,8 @@ def main(run_name: str,
          do_cf_analysis: bool,
          do_species_analysis: bool,
          do_samples_analysis: bool = False,
-         do_genetic_analysis: bool = False):
+         do_genetic_analysis: bool = False,
+         seeds: list[int] | None = None):
     run_folder = _resolve_run(run_name)
     print(f"Analysing run: {run_folder}")
 
@@ -269,14 +270,15 @@ def main(run_name: str,
         [d for d in run_folder.iterdir() if d.is_dir() and d.name.isdigit()],
         key=lambda d: int(d.name)
     )
-    print(f"Found {len(seed_folders)} seed(s): {[int(d.name) for d in seed_folders]}")
+    if seeds is not None:
+        seed_folders = [d for d in seed_folders if int(d.name) in seeds]
+    print(f"Analysing {len(seed_folders)} seed(s): {[int(d.name) for d in seed_folders]}")
 
     for seed_folder in seed_folders:
         seed = int(seed_folder.name)
         analyse_seed(seed, seed_folder, plots_dir, cfg, components,
                      do_cf_analysis=do_cf_analysis, do_species_analysis=do_species_analysis,
                      do_samples_analysis=do_samples_analysis, do_genetic_analysis=do_genetic_analysis)
-
 
 
 if __name__ == "__main__":
@@ -287,6 +289,9 @@ if __name__ == "__main__":
     parser.add_argument("--species", action="store_true", help="Run species analysis")
     parser.add_argument("--samples", action="store_true", help="Run analysis on samples")
     parser.add_argument("--genetic", action="store_true", help="Run genetic PCA analysis across samples")
+    parser.add_argument("--seeds", nargs="+", type=int, metavar="SEED",
+                        help="Seed indices to analyse (default: all seeds)")
     args = parser.parse_args()
     main(args.run_name, do_cf_analysis=args.cf, do_species_analysis=args.species,
-         do_samples_analysis=args.samples, do_genetic_analysis=args.genetic)
+         do_samples_analysis=args.samples, do_genetic_analysis=args.genetic,
+         seeds=args.seeds)
