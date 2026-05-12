@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from sklearn.cluster import DBSCAN
+import math
 
 
 # ---------------------------------------------------------------------------
@@ -230,6 +231,7 @@ def branching_rates(
     lineages: list[Lineage],
     window: int = 5,
     speciation_min_lifespan: int = 50,
+    speciation_max_lifespan: int|None=None
 ) -> dict:
     """
     Compute moving-average sprouting and speciation rates over the step grid.
@@ -286,7 +288,8 @@ def branching_rates(
 
         idx = step_to_idx[branch_step]
         sprout_counts[idx] += 1
-        if temporal_lifespan >= speciation_min_lifespan:
+        speciation_max_lifespan = T+1 if speciation_max_lifespan is None else speciation_max_lifespan #type:ignore
+        if temporal_lifespan >= speciation_min_lifespan and temporal_lifespan <= speciation_max_lifespan:
             speciation_counts[idx] += 1
 
     kernel          = np.ones(window) / window
