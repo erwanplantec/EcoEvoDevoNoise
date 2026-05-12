@@ -231,7 +231,8 @@ def branching_rates(
     lineages: list[Lineage],
     window: int = 5,
     speciation_min_lifespan: int = 50,
-    speciation_max_lifespan: int|None=None
+    speciation_max_lifespan: int | None = None,
+    count_surviving: bool = True,
 ) -> dict:
     """
     Compute moving-average sprouting and speciation rates over the step grid.
@@ -253,6 +254,11 @@ def branching_rates(
     window                  : smoothing window in number of grid steps (checkpoints)
     speciation_min_lifespan : minimum duration in actual step units for a branch
                               to count as a speciation event (default 50)
+    speciation_max_lifespan : maximum duration; no upper bound if None
+    count_surviving         : if True (default), lineages still alive at the last
+                              recorded step are always counted as speciation events,
+                              bypassing the lifespan filter (their true lifespan is
+                              unknown — only a lower bound is observed)
 
     Returns
     -------
@@ -274,6 +280,8 @@ def branching_rates(
             "speciation_events": empty,
         }
 
+    last_step     = all_steps[-1]
+    _max_lifespan = speciation_max_lifespan if speciation_max_lifespan is not None else math.inf
     step_to_idx   = {s: i for i, s in enumerate(all_steps)}
     T             = len(all_steps)
     sprout_counts     = np.zeros(T)
@@ -283,13 +291,14 @@ def branching_rates(
         if lin.root_step_idx == 0:
             continue  # ancestral lineage — predates the observation window
 
-        branch_step       = lin.step_values[-1]           # forward-time first appearance
-        temporal_lifespan = lin.step_values[0] - branch_step  # actual training steps
+        branch_step       = lin.step_values[-1]
+        temporal_lifespan = lin.step_values[0] - branch_step
 
         idx = step_to_idx[branch_step]
         sprout_counts[idx] += 1
-        speciation_max_lifespan = T+1 if speciation_max_lifespan is None else speciation_max_lifespan #type:ignore
-        if temporal_lifespan >= speciation_min_lifespan and temporal_lifespan <= speciation_max_lifespan:
+
+        surviving = count_surviving and lin.step_values[0] == last_step
+        if surviving or (speciation_min_lifespan <= temporal_lifespan <= _max_lifespan):
             speciation_counts[idx] += 1
 
     kernel          = np.ones(window) / window
