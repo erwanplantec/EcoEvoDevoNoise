@@ -5,6 +5,22 @@ import jax, jax.numpy as jnp, jax.random as jr, jax.nn as jnn
 from jaxtyping import PyTree
 
 
+class FitnessMapElites(MapElitesRepertoire):
+    """
+    MapElites with fitness-proportional parent selection.
+
+    Identical to MapElitesRepertoire in every respect except that `select`
+    samples parents with probability proportional to exp(fitness) (softmax)
+    rather than uniformly from occupied niches.  Unoccupied niches have
+    fitness -inf and therefore receive probability zero automatically.
+    """
+
+    def select(self, key: jax.Array, num_samples: int, selector=None):
+        p = jnn.softmax(self.fitnesses)   # -inf → 0; occupied niches weighted by fitness
+        indices = jr.choice(key, self.centroids.shape[0], (num_samples,), p=p)
+        return jax.tree.map(lambda x: x[indices] if x.shape else x, self)
+
+
 class GeneticAlgorithmRepertoire(MapElitesRepertoire):
     # ------------------------------------------------------------------
     # ------------------------------------------------------------------

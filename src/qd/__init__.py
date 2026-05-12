@@ -1,4 +1,4 @@
-from .ga import GeneticAlgorithmRepertoire
+from .ga import GeneticAlgorithmRepertoire, FitnessMapElites
 from .mutation import AnnealedMutation, EvolvableMutation, MutationFunction, ContinuousMutation
 from .crossover import CrossoverFunction, UniformCrossover, ArithmeticCrossover, SinglePointCrossover
 from .pairing import PairingStrategy, RandomPairing, LocalPairing, NearestNeighborPairing, RadiusPairing, GeneticDistancePairing
@@ -29,6 +29,7 @@ REPERTOIRES = {
     "renew_me": RenewMapElitesRepertoire,
     "stochastic_me": StochasticMapELites,
     "ga": GeneticAlgorithmRepertoire,
+    "fitness_me": FitnessMapElites,
     "me_prox": MapElitesProxRepertoire
 }
 
