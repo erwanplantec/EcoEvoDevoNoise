@@ -14,7 +14,7 @@ class WarmupViabilityIntervention(Intervention):
     width: float
     warmup: int
     # ------------------------------------------------------------------
-    def __init__(self, warmup: int, width: float = 0.1, center: tuple[float, float] = (0.5, 0.5)):
+    def __init__(self, warmup: int, width: float = 0.1, center: tuple[float, float] = (0.15, 0.15)):
         self.center = jnp.asarray(center)
         self.width = width
         self.warmup = warmup
