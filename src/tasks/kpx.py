@@ -46,13 +46,13 @@ register_target_maze(
 
 register_target_maze(
      name = "door_xsmall",
-     segments = [Segment(Pos(0.5, -.1), Pos(0.5, 0.45)),
-                 Segment(Pos(0.5, 0.55), Pos(0.5, 1.1))],
+     segments = [Segment(Pos(0.5, -.1), Pos(0.5, 0.475)),
+                 Segment(Pos(0.5, 0.525), Pos(0.5, 1.1))],
      target_pos = (0.9,0.9),
      target_radius = 0.05
  )
 
-def _make_multi_door_segments(k: int, door_half_width: float = 0.05) -> list:
+def _make_multi_door_segments(k: int, door_half_width: float = 0.025) -> list:
     """k vertical walls evenly spaced in [0,1], each with an xsmall door at y=0.5."""
     segments = []
     for i in range(1, k + 1):

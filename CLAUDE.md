@@ -44,7 +44,20 @@ JAX_PLATFORMS=cpu uv run -m scripts.run_experiment dev --log=1 -r=1 -ef=2 --proj
 
 **Post-hoc analysis:**
 ```bash
-uv run python -m scripts.analyse <group_id>
+uv run python -m src.analysis.analysis <group_id> [--cf] [--species] [--samples] [--genetic] [--seeds SEED ...]
+```
+Analysis flags:
+- `--cf` — counterfactual analysis (slow)
+- `--species` — species-level trajectory analysis
+- `--samples` — analyse all intermediate sample checkpoints, not just the last one
+- `--genetic` — genetic PCA diversity analysis across samples
+- `--seeds` — restrict to specific seed indices
+
+Results are cached in `data/<group_id>/<seed>/metrics.pkl`; re-running skips already-computed sub-analyses.
+
+**Compare metrics across runs:**
+```bash
+uv run python -m scripts.compare <group1> <group2> ... [--metrics METRIC ...] [--fig_dir PATH]
 ```
 
 ## Architecture
@@ -58,7 +71,7 @@ uv run python -m scripts.analyse <group_id>
 3. **Task** (`src/tasks/`) — evaluates a policy, returns fitness + behavior descriptor
 4. **Intervention** (`src/intervention/`, optional) — modifies the repertoire mid-run (e.g., extinction events)
 
-The training loop is built by `src/qd/train.make_train_fn` and JIT-compiled via JAX. Results are saved to `data/<run_id>/` and zipped after completion.
+The training loop is built by `src/qd/train.make_train_fn` and runs via `jax.lax.scan` (fully JIT-compiled). Results are saved to `data/<run_id>/` and zipped after completion.
 
 ### Registry Pattern
 
@@ -72,19 +85,31 @@ All swappable components use string-keyed registries in their `__init__.py`. The
 | `PAIRINGS` | `random`, `local`, `nearest`, `radius`, `genetic` |
 | `POLICIES` | `rand`, `direct`, `hypernet`, `plastic_hypernet`, `simple_hypernet`, `neuron_hypernetwork`, `hypernca`, `neuron_nca`, `grn` |
 | `TASKS` | `kpx` (Kheperax robot), `topo` (topology), `simple`, `grn`, `grn_dyn` |
-| `INTERVENTIONS` | `extinction`, `viability`, `continuous_viability`, `fixed_viability`, `islands` |
+| `INTERVENTIONS` | `extinction`, `viability`, `continuous_viability`, `fixed_viability`, `warmup_viability`, `islands` |
 
 ### Policy Encoding
 
 Policies are Equinox modules. Only the *array leaves* (parameters) are evolved; the static structure (architecture) is shared. The training system separates them with `eqx.partition`/`eqx.combine`:
 - `policy_fctry` — factory that instantiates a fresh policy given a JAX key
-- `prms_to_policy` — reconstructs a full policy from evolved parameter arrays
+- `prms_to_policy` — reconstructs a full policy from evolved parameter arrays (captured in `Task.__init__` via closure)
+
+### Training Loop Internals (`src/qd/train.py`)
+
+`make_train_fn` returns a compiled `_train(key)` function. The inner `_train_step` is `eqx.filter_jit`-compiled and scanned over `train_steps` iterations. Each step:
+1. Samples `N` parents from the repertoire
+2. Optionally applies crossover with a paired partner pool
+3. Applies mutation (vmapped over N)
+4. Evaluates offspring with the task (vmapped over N; if K>0, each genotype gets K stochastic evals)
+5. Calls `repertoire.add(...)` which resolves niche conflicts and updates `NicheInfos`/`GenotypeInfos`
+6. Optionally applies an intervention, logs metrics, and checkpoints
+
+`TrainState` (a `flax.struct.PyTreeNode`) carries `repertoire`, `steps`, `key`, and `intervention_prms`.
 
 ### Config Format (`configs/*.yml`)
 
 ```yaml
-N: 512                  # population size
-K: 4                    # tournament size / offspring per step
+N: 512                  # population size (offspring per step)
+K: 4                    # stochastic evals per offspring (0 = single eval)
 train_steps: 5000
 nb_centroids: 1024
 nb_init_genotypes: 512  # optional, defaults to N
@@ -105,6 +130,10 @@ mutation:
   which: "annealed"
   # ...mutation-specific kwargs
 
+evaluation:             # controls W&B developmental/mutational distribution metrics
+  sample_size: 32       # genotypes sampled per eval step (0 or absent = skip eval)
+  K: 64                 # evals per sampled genotype for distribution estimation
+
 crossover:              # optional
   which: "uniform"
   # ...
@@ -114,7 +143,7 @@ pairing:                # optional, controls crossover partner selection
   # ...
 
 intervention:           # optional
-  which: "extinction"
+  which: "warmup_viability"
   # ...
 
 iterates_on: "mutation.sigma_zero"  # optional: sweep over this config key
@@ -127,15 +156,26 @@ When `iterates_on` is set, the runner sweeps over the list/range at that config 
 `src/ckpt.py` handles serialization of repertoire states. Per-run data lands in `data/<group_id>/<seed>/`:
 - `ckpts/` — full repertoire checkpoints (overwritten each step unless `-kac`)
 - `samples/` — small sampled repertoires (size controlled by `-ss`, all kept)
+- `metrics.pkl` — cached analysis results written by `src/analysis/analysis.py`
 
-After all seeds complete, the config is saved to `data/<group_id>/cfg.pkl`, the entire folder is zipped to `data/<group_id>.zip`, and the unzipped version is deleted.
+After all seeds complete, the config is saved to `data/<group_id>/cfg.pkl`, the entire folder is zipped to `data/<group_id>.zip`, and the unzipped version is deleted. The analysis script auto-unzips on demand.
 
-When W&B logging is enabled, `group_id` is a W&B-generated run ID for grouping seeds; otherwise it is a timestamp.
+When W&B logging is enabled, `group_id` is a W&B-generated run ID; otherwise it is a timestamp. The W&B project used for analysis recovery is `erpl/ednn`.
 
-### Analysis
+### Analysis (`src/analysis/`)
 
-`src/analysis/` contains post-hoc analysis utilities:
-- `tree_analysis.py` — lineage/sprout analysis for detecting transient cluster lineages using DBSCAN; entry point is `sprout_analysis(pcs_per_step, ...)`
-- `species.py` — species-level trajectory analysis
-- `genetic.py` — genetic diversity metrics
-- `counterfactual.py` — counterfactual analysis tools
+Entry point is `src/analysis/analysis.py`. It reconstructs all experiment components from the saved config, then runs per-seed analyses:
+
+- **Developmental/mutational distributions** — for each sampled genotype, estimates the distribution of behaviours across `n=128` stochastic evaluations, with and without mutation. Metrics: entropy `H(d)`, `H(m)`, Jensen-Shannon divergence between developmental and mutational distributions.
+- **Species analysis** (`species.py`) — clusters genotypes by behavioural distribution similarity
+- **Counterfactual analysis** (`counterfactual.py`) — compares individual counterfactual outcomes
+- **Genetic analysis** (`genetic.py`) — PCA-based diversity metrics across checkpoint samples
+- **Tree/lineage analysis** (`tree_analysis.py`) — detects transient cluster lineages using DBSCAN; entry point `sprout_analysis(pcs_per_step, ...)`
+
+### JAX Constraints
+
+The training loop is fully JIT-compiled via `jax.lax.scan`. This means:
+- Python control flow inside `_train_step` is traced once at compile time — use `jax.lax.cond`/`jax.lax.switch` for data-dependent branching
+- `print` inside JIT won't execute at runtime; use `jax.debug.print` instead
+- Shape changes between steps are not allowed
+- `eqx.filter_jit` is used instead of `jax.jit` wherever Equinox modules appear as arguments

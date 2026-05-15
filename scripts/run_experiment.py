@@ -1,3 +1,4 @@
+import copy
 from jax.flatten_util import ravel_pytree
 import wandb
 from wandb.util import generate_id
@@ -273,12 +274,13 @@ def main(cfg: dict,
             minval, maxval, samples = float(minval), float(maxval), int(samples)
             values = np.random.rand(samples) * (maxval-minval) + minval
 
-        for value in values: 
-            _cfg = cfg
+        for value in values:
+            _cfg = copy.deepcopy(cfg)
+            parent = _cfg
             for step in cfg_path[:-1]:
-                _cfg = _cfg[step]
-            _cfg[cfg_path[-1]] = value
-            run(cfg=_cfg, 
+                parent = parent[step]
+            parent[cfg_path[-1]] = value
+            run(cfg=_cfg,
                 random_seed=random_seed, 
                 nb_seeds=nb_seeds, 
                 log=log, 

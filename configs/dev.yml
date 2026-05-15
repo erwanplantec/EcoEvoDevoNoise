@@ -31,13 +31,13 @@ mutation:
 
 evaluation:
   sample_size: 4
-  K: 2
+  K: 64
 
 intervention:
   which: "warmup_viability"
   warmup: 4
-  width: 0.3
-  center: [0.5, 0.5]
+  width: 0.1
+  center: [0.15, 0.15]
 
 
 

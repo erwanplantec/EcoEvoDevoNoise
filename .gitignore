@@ -8,6 +8,8 @@ ckpts/
 configs/
 ntbks/
 data/
+plots/
+configs/dev.yml
 
 # C extensions
 *.so

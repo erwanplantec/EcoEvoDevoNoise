@@ -101,10 +101,15 @@ def _build_components(cfg: dict):
     intervention_fn = make_intervention_fn(cfg)
     evaluation_fn = make_evaluation_fn(cfg, task, mutation_fn, intervention_fn) #type:ignore
 
+    from src.qd.mapelites import GenotypeInfos as _GenotypeInfos
     eval_fn = jax.jit(lambda g, k: task.eval(g, k, None))
+    _dummy_gi = _GenotypeInfos(
+        generation=jnp.array(cfg.get("train_steps", 0), dtype=jnp.uint32),
+        age=jnp.zeros((), dtype=jnp.uint32),
+    )
     def mut_eval_fn(g, k):
         km, ke = jr.split(k)
-        return eval_fn(mutation_fn(g, km), ke)
+        return eval_fn(mutation_fn(g, km, _dummy_gi), ke)
 
     n = 128
     # k_eval(genotypes, key): for each genotype, sample n evaluations

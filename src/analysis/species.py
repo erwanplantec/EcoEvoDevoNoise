@@ -65,6 +65,8 @@ def n_species_log_ratio(Z: np.ndarray, min_ratio: float = np.log(2)) -> int:
     -------
     Estimated number of species (int >= 1).
     """
+    if Z.shape[0] < 2:
+        return 1
     d = Z[:, 2]
     eps = 1e-10
     log_d = np.log(d + eps)
@@ -250,6 +252,9 @@ def make_species_analysis(
     hdbscan_min_cluster_size: int = 5,
     hdbscan_min_samples: int | None = None,
 ) -> dict:
+    if all_m.shape[0] < 10:
+        print(f"  Skipping species analysis: only {all_m.shape[0]} individuals (need >= 10).")
+        return {}
     zg, zm, zd, pcs = _compute_linkages(genotypes, all_m, all_d)
 
     dendro_g = dendrogram(zg, no_plot=True)
