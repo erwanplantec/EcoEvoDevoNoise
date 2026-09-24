@@ -60,6 +60,12 @@ Results are cached in `data/<group_id>/<seed>/metrics.pkl`; re-running skips alr
 uv run python -m scripts.compare <group1> <group2> ... [--metrics METRIC ...] [--fig_dir PATH]
 ```
 
+**Add more seeds to an existing experiment:**
+```bash
+uv run python -m scripts.continue_experiment <group_name> [options]
+```
+Loads `data/<group_name>/cfg.pkl`, detects the highest existing seed folder, and launches new seeds from the next index. Accepts the same flags as `run_experiment` (`-r`, `-s`, `-l`, etc.). Auto-unzips and re-zips the group folder.
+
 ## Architecture
 
 ### Execution Flow
@@ -79,7 +85,7 @@ All swappable components use string-keyed registries in their `__init__.py`. The
 
 | Registry | Keys |
 |---|---|
-| `REPERTOIRES` | `me`, `spe_me`, `greedy_me`, `deep_me`, `renew_me`, `stochastic_me`, `stochastic_spe`, `implicit_me`, `spe_mome`, `ga`, `me_prox` |
+| `REPERTOIRES` | `me`, `spe_me`, `greedy_me`, `deep_me`, `renew_me`, `stochastic_me`, `stochastic_spe`, `implicit_me`, `spe_mome`, `ga`, `me_prox`, `fitness_me` |
 | `MUTATIONS` | `continuous`, `evolvable`, `annealed` |
 | `CROSSOVERS` | `uniform`, `arithmetic`, `single_point` |
 | `PAIRINGS` | `random`, `local`, `nearest`, `radius`, `genetic` |

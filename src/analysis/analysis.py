@@ -82,7 +82,7 @@ def _load_cfg(run_folder: Path, run_name: str) -> dict:
     return cfg
 
 
-def _build_components(cfg: dict):
+def _build_components(cfg: dict, k_evals: int=128):
     """Reinstantiate all experiment components from a config dict."""
     from scripts.run_experiment import (
         make_algo, make_policy, make_task,
@@ -111,10 +111,9 @@ def _build_components(cfg: dict):
         km, ke = jr.split(k)
         return eval_fn(mutation_fn(g, km, _dummy_gi), ke)
 
-    n = 128
     # k_eval(genotypes, key): for each genotype, sample n evaluations
-    k_eval = jax.jit(lambda g, k: jax.vmap(eval_fn, in_axes=(None,0))(g, jr.split(k, n)))
-    k_mut_eval = jax.jit(lambda g, k: jax.vmap(mut_eval_fn, in_axes=(None,0))(g, jr.split(k, n)))
+    k_eval = jax.jit(lambda g, k: jax.vmap(eval_fn, in_axes=(None,0))(g, jr.split(k, k_evals)))
+    k_mut_eval = jax.jit(lambda g, k: jax.vmap(mut_eval_fn, in_axes=(None,0))(g, jr.split(k, k_evals)))
 
     batched_k_eval = jax.jit(jax.vmap(k_eval, in_axes=(0,None)))
     batched_k_mut_eval = jax.jit(jax.vmap(k_mut_eval, in_axes=(0,None)))
@@ -135,7 +134,8 @@ def _build_components(cfg: dict):
         k_eval          = k_eval,
         k_mut_eval      = k_mut_eval,
         batched_k_mut_eval = batched_k_mut_eval,
-        batched_k_eval  = batched_k_eval
+        batched_k_eval  = batched_k_eval,
+        mut_eval_fn = mut_eval_fn,
     )
 
 def analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis,

@@ -18,6 +18,7 @@ result = sprout_analysis(pcs_per_step, eps=10., min_samples=2,
 from dataclasses import dataclass, field
 
 import numpy as np
+import networkx as nx
 from sklearn.cluster import DBSCAN
 import math
 
@@ -34,6 +35,8 @@ class Lineage:
     root_step_idx: int | None       # step index where it merges into a longer lineage (None = reaches t=0)
     centroids:     list = field(default_factory=list)  # centroid positions, ordered tip → root
     step_values:   list = field(default_factory=list)  # actual step values, ordered tip → root
+    parent:        'Lineage | None' = None              # lineage this one joined (None = reaches t=0 or dies alone)
+    childs:        'list[Lineage|None]' = field(default_factory=list)
 
     def lifespan(self) -> int:
         """Duration in number of steps (tip to root inclusive)."""
@@ -106,7 +109,7 @@ def reconstruct_lineages(
             active = []
             continue
 
-        claimed = set()   # indices into prev_cents claimed by an active tip
+        claimed: dict[int, Lineage] = {}  # idx into prev_cents -> lineage that claimed it
 
         still_active: list[Lineage] = []
         for lin in active:
@@ -115,15 +118,17 @@ def reconstruct_lineages(
             if idx is not None and idx not in claimed:
                 lin.centroids.append(prev_cents[idx].copy())
                 lin.step_values.append(step)
-                claimed.add(idx)
+                claimed[idx] = lin
                 still_active.append(lin)
-            elif idx is not None :
+            elif idx is not None:
                 lin.centroids.append(prev_cents[idx].copy())
                 lin.step_values.append(step)
-                completed.append(lin)
                 lin.root_step_idx = t_idx + 1
+                lin.parent = claimed[idx]
+                claimed[idx].childs.append(lin)
+                completed.append(lin)
             else:
-                # lineage ends — no close predecessor, or predecessor already claimed by another lineage
+                # lineage ends — no close predecessor found
                 lin.root_step_idx = t_idx + 1
                 completed.append(lin)
 
@@ -145,6 +150,77 @@ def reconstruct_lineages(
         completed.append(lin)
 
     return completed
+
+
+def build_lineage_graph(
+    step_centroids: dict[int, np.ndarray],
+    step_sizes:     dict[int, np.ndarray],
+    max_match_dist: float = 50.0,
+) -> nx.DiGraph:
+    """
+    Build a directed graph of centroids using the same predecessor-matching
+    logic as reconstruct_lineages.
+
+    Each node is a (step, k) tuple identifying centroid k at a given step.
+    Node attributes: pos (centroid position), size (cluster size), step.
+    Edges are directed forward in time: (step_t, k) -> (step_t+1, j).
+
+    Parameters
+    ----------
+    step_centroids : dict step_value -> (K_t, D) centroid array
+    step_sizes     : dict step_value -> (K_t,) cluster-size array
+    max_match_dist : max centroid distance to accept a predecessor match
+
+    Returns
+    -------
+    nx.DiGraph
+    """
+    steps = sorted(step_centroids.keys())
+    n_steps = len(steps)
+
+    G = nx.DiGraph()
+
+    # Add every centroid as a node
+    for step in steps:
+        cents = step_centroids[step]
+        sizes = step_sizes.get(step, np.ones(len(cents)))
+        for k in range(len(cents)):
+            G.add_node((step, k), pos=cents[k].copy(), size=float(sizes[k]), step=step)
+
+    # Walk backwards, adding edges by the same matching logic
+    active = [(steps[-1], k) for k in range(len(step_centroids[steps[-1]]))]
+
+    for t_idx in range(n_steps - 2, -1, -1):
+        step       = steps[t_idx]
+        prev_cents = step_centroids[step]
+
+        if len(prev_cents) == 0:
+            active = []
+            continue
+
+        claimed: dict[int, tuple] = {}  # centroid idx -> successor node id
+        still_active = []
+
+        for node_id in active:
+            tip = G.nodes[node_id]['pos']
+            idx = _nearest_predecessor(tip, prev_cents, max_match_dist)
+
+            if idx is not None and idx not in claimed:
+                G.add_edge((step, idx), node_id)
+                claimed[idx] = node_id
+                still_active.append((step, idx))
+            elif idx is not None:
+                G.add_edge((step, idx), node_id)
+                # predecessor already claimed — this branch ends here
+
+        # Unclaimed centroids at this step become new tips
+        for k in range(len(prev_cents)):
+            if k not in claimed:
+                still_active.append((step, k))
+
+        active = still_active
+
+    return G
 
 
 # ---------------------------------------------------------------------------

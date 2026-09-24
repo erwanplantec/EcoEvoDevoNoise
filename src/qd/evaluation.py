@@ -120,8 +120,9 @@ def make_evaluation_fn(cfg, task: Task, mutation_fn: MutationFunction, intervent
     """"""
     K = cfg["evaluation"].get("K", cfg["K"])
 
-    _eval_developmental = jax.vmap(partial(eval_developmental_distribution, k=K, task=task), in_axes=(0, 0, None))
-    _eval_mutational = jax.vmap(partial(eval_mutational_distribution, k=K, task=task, mutation_fn=mutation_fn), in_axes=(0, 0, 0, None))
+    _outer_infos_axes = {"intervention": None, "parent_bd": 0}
+    _eval_developmental = jax.vmap(partial(eval_developmental_distribution, k=K, task=task), in_axes=(0, 0, _outer_infos_axes))
+    _eval_mutational = jax.vmap(partial(eval_mutational_distribution, k=K, task=task, mutation_fn=mutation_fn), in_axes=(0, 0, 0, _outer_infos_axes))
 
     sample_size = cfg["evaluation"].get("sample_size")
     
@@ -133,8 +134,9 @@ def make_evaluation_fn(cfg, task: Task, mutation_fn: MutationFunction, intervent
         key_select, key_eval, key_eval_mut = jr.split(key, 3)
         sample = state.repertoire.select(key_select, sample_size)
         
-        developmental_metrics, developmental_samples = _eval_developmental(sample.genotypes, jr.split(key_eval, sample_size), None)
-        mutational_metrics, mutational_samples = _eval_mutational(sample.genotypes, sample.genotype_infos, jr.split(key_eval_mut, sample_size), None)
+        outer_infos = {"intervention": state.intervention_prms, "parent_bd": sample.descriptors}
+        developmental_metrics, developmental_samples = _eval_developmental(sample.genotypes, jr.split(key_eval, sample_size), outer_infos)
+        mutational_metrics, mutational_samples = _eval_mutational(sample.genotypes, sample.genotype_infos, jr.split(key_eval_mut, sample_size), outer_infos)
 
         H_mutational_developmental = jax.vmap(hausdorff_distance)(developmental_samples, mutational_samples)
 

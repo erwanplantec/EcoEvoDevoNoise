@@ -6,17 +6,21 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "celluloid>=0.2.0",
+    "colorcet>=3.2.1",
     "equinox>=0.13.2",
     "flax>=0.10.6",
     "jax>=0.5.3 ; sys_platform == 'darwin'",
     "jax[cuda]>=0.5.3 ; sys_platform != 'darwin'",
     "kheperax>=0.2.0",
+    "nbformat>=5.10.4",
     "networkx>=3.6.1",
     "pandas>=2.3.3",
+    "plotly>=6.7.0",
     "pydtmc>=8.0.0",
     "qdax>=0.5.0",
     "seaborn>=0.13.2",
-    "wandb>=0.22.2",
+    "tqdm>=4.67.1",
+    "wandb==0.22.3",
 ]
 
 [project.optional-dependencies]
@@ -34,4 +38,8 @@ plotting = [
 ]
 notebooks = [
     "ipykernel>=7.1.0",
+]
+viz = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
 ]

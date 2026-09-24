@@ -75,7 +75,7 @@ def build_cf_components(
     return components
 
 
-def counterfactual_analysis(genotypes, components: dict) -> dict:
+def counterfactual_analysis(genotypes, components: dict, subsample: int = 256) -> dict:
     """
     Run counterfactual analysis using pre-built eval functions in components["cf"].
 
@@ -83,21 +83,24 @@ def counterfactual_analysis(genotypes, components: dict) -> dict:
     ----------
     genotypes  : pytree (N, ...)  evolved genotypes for one seed
     components : dict containing components["cf"] built by build_cf_components
+    subsample  : number of genotypes sampled with replacement (default 256)
 
     Returns
     -------
     dict:
-        "sigma_dev_values" : (n_values,)
-        "sigma_mut_values" : (n_values,)
-        "dev_descriptors"  : (n_values, N, n_samples, 2)
-        "mut_descriptors"  : (n_values, n_values, N, n_samples, 2)
+        "dev_samples" : (n_entries, subsample, n_samples, 2)
+        "mut_samples" : (n_entries, subsample, n_samples, 2)
+        "indices"     : (subsample,) sampled indices into the original array
     """
-    cf          = components["cf"]
-    entries     = cf["entries"]
-    N           = jax.tree.leaves(genotypes)[0].shape[0]
+    cf      = components["cf"]
+    entries = cf["entries"]
+    N       = jax.tree.leaves(genotypes)[0].shape[0]
 
-    dev_samples = np.zeros((len(entries), N, 128, 2))
-    mut_samples = np.zeros((len(entries), N, 128, 2))
+    indices   = np.random.default_rng(0).choice(N, size=subsample, replace=True)
+    genotypes = jax.tree.map(lambda x: x[indices], genotypes)
+
+    dev_samples = np.zeros((len(entries), subsample, 128, 2))
+    mut_samples = np.zeros((len(entries), subsample, 128, 2))
 
     for i, entry in enumerate(entries):
         _, _dev_samples, _ = entry["batched_k_eval"](genotypes, jr.key(0))
@@ -106,6 +109,7 @@ def counterfactual_analysis(genotypes, components: dict) -> dict:
         mut_samples[i] = np.asarray(_mut_samples)
 
     return {
-        "dev_samples":  dev_samples,
-        "mut_samples":  mut_samples,
+        "dev_samples": dev_samples,
+        "mut_samples": mut_samples,
+        "indices":     indices,
     }

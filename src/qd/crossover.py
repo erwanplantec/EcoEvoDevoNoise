@@ -50,3 +50,25 @@ class SinglePointCrossover(CrossoverFunction):
         cut = jr.randint(key, (), minval=1, maxval=n)
         child = jnp.where(jnp.arange(n) < cut, flat_a, flat_b)
         return shaper(child)
+
+
+class IsolineVariation(CrossoverFunction):
+    """
+    Iso+Line-DD variation operator (Vassiliades & Mouret, 2018).
+
+    child = (a + iso_noise) + line_noise * (b - a)
+
+    iso_sigma  : isotropic Gaussian noise spread around parent a
+    line_sigma : scalar noise controlling how far along the a→b line to step
+    """
+    iso_sigma: float = 0.005
+    line_sigma: float = 0.05
+
+    def __call__(self, genotype_a: Genotype, genotype_b: Genotype, key: jax.Array) -> Genotype:
+        flat_a, shaper = ravel_pytree(genotype_a)
+        flat_b, _      = ravel_pytree(genotype_b)
+        k_iso, k_line  = jr.split(key)
+        iso_noise  = jr.normal(k_iso,  flat_a.shape) * self.iso_sigma
+        line_noise = jr.normal(k_line, ())            * self.line_sigma
+        child = (flat_a + iso_noise) + line_noise * (flat_b - flat_a)
+        return shaper(child)

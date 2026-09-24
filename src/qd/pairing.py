@@ -166,6 +166,47 @@ class GeneticDistancePairing(PairingStrategy):
         return jax.tree.map(lambda g: g[indices], repertoire.genotypes)
 
 
+class SoftGeneticPairing(PairingStrategy):
+    """
+    Softmax-weighted sampling in genotype space.
+
+    For each parent_a with flattened genotype g_i, occupied cell j gets weight:
+        w_ij = exp(-||g_i - g_j||² / temperature)
+
+    No hard cutoff — probability decreases smoothly with genetic distance.
+    Smaller temperature = stronger preference for genetically similar partners.
+    """
+    temperature: float
+    exclude_self: bool = True
+
+    def __call__(
+        self,
+        repertoire: MapElitesRepertoire,
+        pool_a: MapElitesRepertoire,
+        key: jax.Array,
+    ) -> PyTree:
+        flat_repertoire = jax.vmap(lambda g: ravel_pytree(g)[0])(repertoire.genotypes)  # (C, G)
+        flat_pool_a     = jax.vmap(lambda g: ravel_pytree(g)[0])(pool_a.genotypes)      # (N, G)
+
+        dists_sq = jnp.sum(
+            (flat_pool_a[:, None, :] - flat_repertoire[None, :, :]) ** 2,
+            axis=-1,
+        )  # (N, C)
+
+        occupied = repertoire.is_occupied()  # (C,)
+        log_weights = -dists_sq / self.temperature
+        log_weights = jnp.where(occupied[None, :], log_weights, -jnp.inf)
+
+        if self.exclude_self:
+            C = repertoire.num_centroids
+            self_mask = pool_a.niche_ids[:, None] == jnp.arange(C, dtype=pool_a.niche_ids.dtype)[None, :]
+            log_weights = jnp.where(self_mask, -jnp.inf, log_weights)
+
+        N = log_weights.shape[0]
+        indices = jax.vmap(jr.categorical)(jr.split(key, N), log_weights)  # (N,)
+        return jax.tree.map(lambda g: g[indices], repertoire.genotypes)
+
+
 class NearestNeighborPairing(PairingStrategy):
     """
     Deterministically selects the closest occupied cell in centroid space.

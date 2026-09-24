@@ -50,6 +50,21 @@ def forward_ctrnn(ctrnn: CTRNN|SECTRNN, I: jax.Array, dt: float=0.1, f: Callable
     v = jnp.clip(v, -5.0, 5.0)
     return v * ctrnn.mask
 
+class RNNPolicy(Policy):
+    activation_fn: Callable
+    iters: int
+
+    def __init__(self, T: int = 1, activation_fn=jnn.tanh):
+        self.activation_fn = getattr(jnn, activation_fn) if isinstance(activation_fn, str) else activation_fn
+        self.iters = T
+
+    def __call__(self, obs: jax.Array, state: NN, key: jax.Array) -> NN:
+        def _step(i, s):
+            v = self.activation_fn(jnp.matmul(s.W, s.v) + obs + s.b) * s.mask
+            return s.replace(v=v)
+        return jax.lax.fori_loop(0, self.iters, _step, state)
+
+
 class CTRNNPolicy(Policy):
     # --- CTRNN params ---
     activation_fn: Callable

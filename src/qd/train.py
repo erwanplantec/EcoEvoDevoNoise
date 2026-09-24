@@ -51,12 +51,13 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
     """
     make training function
     """
+    _outer_infos_axes = {"intervention": None, "parent_bd": 0}
     if K>0:
-        @partial(jax.vmap, in_axes=(0, 0, None))
+        @partial(jax.vmap, in_axes=(0, 0, _outer_infos_axes))
         def batched_eval_fn(genotype, key, infos):
             return jax.vmap(task.eval, in_axes=(None,0,None))(genotype, jr.split(key, K), infos)
     else:
-        @partial(jax.vmap, in_axes=(0, 0, None))
+        @partial(jax.vmap, in_axes=(0, 0, _outer_infos_axes))
         def batched_eval_fn(genotype, key, infos):
             return task.eval(genotype, key, infos)
 
@@ -68,7 +69,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
     sharding = NamedSharding(device_mesh, partition)
     batched_eval_fn = jax.jit(
         batched_eval_fn,
-        in_shardings=(sharding, sharding, None),
+        in_shardings=(sharding, sharding, {"intervention": None, "parent_bd": sharding}),
         out_shardings=sharding
     )
     mutation_fn = jax.vmap(mutation_fn) if not mutation_fn_is_batched else mutation_fn
@@ -97,7 +98,9 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
             genotypes = mutation_fn(crossed_genotypes, jr.split(key_mut, N), repertoire_sample.genotype_infos)
         else:
             genotypes = mutation_fn(repertoire_sample.genotypes, jr.split(key_mut,N), repertoire_sample.genotype_infos)
-        fitnesses, descriptors, task_extra_scores = batched_eval_fn(genotypes, jr.split(key_task,N), state.intervention_prms)
+        parent_bd = repertoire_sample.descriptors  # (N, B)
+        outer_infos = {"intervention": state.intervention_prms, "parent_bd": parent_bd}
+        fitnesses, descriptors, task_extra_scores = batched_eval_fn(genotypes, jr.split(key_task,N), outer_infos)
         repertoire, repertoire_infos = state.repertoire.add(batch_of_genotypes=genotypes, 
                                                             batch_of_fitnesses=fitnesses, 
                                                             batch_of_descriptors=descriptors,
@@ -138,7 +141,9 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         key_init, key_eval, key_train, key_int, key_rep = jr.split(key, 5)
         init_genotypes = jax.vmap(lambda key: eqx.filter(policy_fctry(key), eqx.is_array))(jr.split(key_init, nb_init_genotypes))
         intervention_prms = intervention_fn.init(key_int) if intervention_fn is not None else None
-        fitnesses, descriptors, task_extra_scores = batched_eval_fn(init_genotypes, jr.split(key_eval, nb_init_genotypes), intervention_prms)
+        B = centroids.shape[-1]
+        outer_infos_init = {"intervention": intervention_prms, "parent_bd": jnp.zeros((nb_init_genotypes, B))}
+        fitnesses, descriptors, task_extra_scores = batched_eval_fn(init_genotypes, jr.split(key_eval, nb_init_genotypes), outer_infos_init)
         N, K, B = descriptors.shape
 
         init_repertoire = repertoire_cls.init(batch_of_genotypes=init_genotypes, 

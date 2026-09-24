@@ -90,6 +90,8 @@ def plot_2d_map_elites_repertoire(
     ax: Optional[plt.Axes] = None,
     vmin: Optional[float] = None,
     vmax: Optional[float] = None,
+    my_cmap = cm.viridis,
+    alpha_contour: float=0.05
 ) -> Tuple[Optional[Figure], Axes]:
     """Plot a visual representation of a 2d map elites repertoire.
 
@@ -127,7 +129,7 @@ def plot_2d_map_elites_repertoire(
     if num_descriptors != 2:
         raise NotImplementedError("Grid plot supports 2 descriptors only for now.")
 
-    my_cmap = cm.viridis #type:ignore
+    #my_cmap = cm.viridis #type:ignore
 
     fitnesses = repertoire_fitnesses
     if vmin is None:
@@ -177,7 +179,7 @@ def plot_2d_map_elites_repertoire(
     # fill the plot with contours
     for region in regions:
         polygon = vertices[region]
-        ax.fill(*zip(*polygon), alpha=0.05, edgecolor="black", facecolor="white", lw=1)
+        ax.fill(*zip(*polygon), alpha=alpha_contour, edgecolor="black", facecolor="white", lw=1)
 
     # fill the plot with the colors
     for idx, fitness in enumerate(fitnesses):

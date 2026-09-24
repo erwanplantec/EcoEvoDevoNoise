@@ -1,7 +1,7 @@
 import equinox as eqx
 from .policy import Policy
 from .rand import RANDPolicy
-from .hypernetwork import HyperNetworkPolicy, NeuronHyperNetworkPolicy, PlasticHyperNetworkPolicy, SimpleHyperNetworkPolicy
+from .hypernetwork import HyperNetworkPolicy, NeuronHyperNetworkPolicy, PlasticHyperNetworkPolicy, SimpleHyperNetworkPolicy, RNNHyperNetworkPolicy
 from .direct import DirectCTRNNPolicy
 from .hnca import HyperNCA, NeuronNCA
 from .grn import GRN
@@ -14,6 +14,7 @@ POLICIES = {
 	"rand": RANDPolicy,
 	"direct": DirectCTRNNPolicy,
 	"hypernet": HyperNetworkPolicy,
+	"rnn_hypernet": RNNHyperNetworkPolicy,
 	"plastic_hypernet": PlasticHyperNetworkPolicy,
 	"simple_hypernet": SimpleHyperNetworkPolicy,
 	"neuron_nca": NeuronNCA,

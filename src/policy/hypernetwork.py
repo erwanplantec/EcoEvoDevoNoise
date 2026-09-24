@@ -157,22 +157,66 @@ class NeuronHyperNetworkPolicy(CTRNNPolicy):
 
 class PlasticHyperNetworkPolicy(HyperNetworkPolicy):
     # ---
-    W: nn.Linear
+    W_parent: nn.MLP
     # ---
-    def __init__(self, env_dims: int=1, latent_dims: int = 16, dt: float = 0.1, T: float = 1, sigma: float = 1, sigma_is_parameter: bool = False, *, key: jax.Array):
+    def __init__(self, bd_dims: int=2, latent_dims: int=16, dt: float=0.1, T: float=1.0,
+                 sigma: float=1.0, sigma_is_parameter: bool=False,
+                 latent_distribution: str="normal", final_activation: str="id",
+                 activation: str="tanh", latent_is_parameter: bool=False, parent_depth: int=0, *, key: jax.Array):
         k1, k2 = jr.split(key)
-        super().__init__(latent_dims, dt, T, sigma, sigma_is_parameter, key=k1)
-        self.W = nn.Linear(env_dims, latent_dims*2, key=k2)
+        super().__init__(latent_dims, dt, T, sigma, sigma_is_parameter,
+                         latent_distribution, final_activation, activation,
+                         latent_is_parameter, key=k1)
+        self.W_parent = nn.MLP(bd_dims, latent_dims, width_size=16, depth=parent_depth, key=k2)
     # ---
     def init(self, key: jax.Array, outer_infos: PyTree) -> PolicyState:
-        e = outer_infos.env_state
-        z_mean, z_logsigma = jnp.split(self.W(e), 2, axis=-1)
-        z = jr.normal(key, z_mean.shape) * jnp.exp(z_logsigma) + z_mean
+        parent_bd = outer_infos["parent_bd"]
+        z = self.W_parent(parent_bd) + self.sample_latent(key)
         w = self.network(z)[0,...]
         tau = jnp.exp(self.logtau) + 1e-3
         gain = jnp.ones_like(tau)
         return CTRNN(v=jnp.zeros_like(tau), W=w, b=self.bias, mask=jnp.ones(tau.shape, dtype=bool), tau=tau, gain=gain)
     # ---
+
+
+class RNNHyperNetworkPolicy(RNNPolicy):
+    # ---
+    network: nn.Sequential
+    bias: jax.Array
+    sigma: float | jax.Array
+    latent_dims: int
+    # ---
+    def __init__(self, latent_dims: int = 16, T: int = 1, sigma: float = 1.0,
+                 sigma_is_parameter: bool = False, activation: str = "tanh",
+                 final_activation: str = "id", *, key: jax.Array):
+        super().__init__(T=T)
+        k1, k2, k3, k4, k5, k6, k7, k8 = jr.split(key, 8)
+        self.latent_dims = latent_dims
+        self.sigma = sigma if not sigma_is_parameter else jnp.ones(()) * sigma
+        act_fn = (lambda x: x) if activation == "id" else getattr(jnn, activation)
+        final_act_fn = (lambda x: x) if final_activation == "id" else getattr(jnn, final_activation)
+        self.network = nn.Sequential([
+            nn.Linear(latent_dims, 64, key=k1),
+            lambda x, key: act_fn(x),
+            lambda x, key: x[:, None, None],
+            nn.ConvTranspose2d(64, 32, 2, 2, key=k2),
+            lambda x, key: act_fn(x),
+            nn.ConvTranspose2d(32, 16, 2, 2, key=k3),
+            lambda x, key: act_fn(x),
+            nn.ConvTranspose2d(16, 8, 2, 2, key=k4),
+            lambda x, key: act_fn(x),
+            nn.ConvTranspose2d(8, 4, 2, 2, key=k5),
+            lambda x, key: act_fn(x),
+            nn.ConvTranspose2d(4, 1, 2, 2, key=k6),
+            lambda x, key: final_act_fn(x),
+        ])
+        self.bias = jr.normal(k8, (32,))
+    # ---
+    def init(self, key: jax.Array, outer_infos: PyTree) -> NN:
+        z = jr.normal(key, (self.latent_dims,)) * self.sigma
+        W = self.network(z)[0, ...]  # (32, 32)
+        return NN(v=jnp.zeros(32), W=W, b=self.bias,
+                  mask=jnp.ones(32, dtype=bool))
 
 
 if __name__ == '__main__':

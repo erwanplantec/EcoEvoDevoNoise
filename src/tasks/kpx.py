@@ -22,6 +22,13 @@ register_target_maze(
  )
 
 register_target_maze(
+     name = "empty_corner",
+     segments = [Segment(p1=Pos(1.,.0), p2=Pos(1.0, 1.0))],
+     target_pos = (1.0, 1.0),
+     target_radius = 0.05
+ )
+
+register_target_maze(
      name = "door_locked",
      segments = [Segment(Pos(0.5, -0.1), Pos(0.5, 1.1))],
      target_pos = (0.9,0.9),
@@ -153,7 +160,7 @@ class KheperaxQDTask(Task):
                  map: str="standard", descriptor: str="xy", max_steps: int=500,
                  nb_lasers: int=16, lasers_topo: str="around", max_neuron_force: float=1.0,
                  make_quad: bool=False, max_x: float=1.0, max_y: float=1.0, action_noise: float=0.0,
-                 sigma_init: float=0.0) -> None:
+                 sigma_init: float=0.0, fitness_noise: float=0.0) -> None:
 
         assert descriptor in ["xy",]
         assert interface in ["se", "direct"]
@@ -165,6 +172,7 @@ class KheperaxQDTask(Task):
         self.make_quad = make_quad
         self.descriptor_bounds = jnp.asarray([max_x, max_y])
         self.sigma_init = sigma_init
+        self.fitness_noise = fitness_noise
 
         if fitness=="target":
             cfg_cls = TargetKheperaxConfig
@@ -201,7 +209,7 @@ class KheperaxQDTask(Task):
     #-------------------------------------------------------------------
     def eval(self, policy_prms: PyTree, key: jax.Array, outer_infos: PyTree|None=None):
         
-        key_rollout, key_aux = jr.split(key)
+        key_rollout, key_aux, key_noise = jr.split(key, 3)
         final_state, infos, trace = self.rollout(policy_prms, key_rollout, outer_infos)
         if self.fitness=="energy":
             fitness = infos["cum_rewards"]
@@ -216,9 +224,13 @@ class KheperaxQDTask(Task):
         elif self.fitness=="genotype":
             flat_genotype, _ = ravel_pytree(policy_prms)
             fitness = jnp.exp(-jnp.linalg.norm(flat_genotype))
+        elif self.fitness=="corner":
+            pos = jnp.asarray([final_state.robot.posture.x, final_state.robot.posture.y])
+            fitness = -jnp.linalg.norm(pos - jnp.asarray([1.0, 1.0]))
         else:
             raise ValueError
         assert isinstance(fitness, jax.Array)
+        fitness = fitness + jr.normal(key_noise) * self.fitness_noise
 
         if self.descriptor=="xy":
             descriptor = jnp.asarray([final_state.robot.posture.x, final_state.robot.posture.y])

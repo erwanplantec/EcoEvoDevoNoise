@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QD Experiment Viewer</title>
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" charset="utf-8"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      background: #f1f5f9;
+      color: #1e293b;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ─────────────────────────────────── */
+    header {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 0 20px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-shrink: 0;
+      border-bottom: 1px solid #1e293b;
+    }
+    header h1 { font-size: 14px; font-weight: 600; letter-spacing: 0.04em; color: white; }
+    #status-badge { font-size: 11px; font-family: monospace; color: #64748b; }
+
+    /* ── Layout ──────────────────────────────────── */
+    main {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Left panel ──────────────────────────────── */
+    .panel-left {
+      background: white;
+      border-right: 1px solid #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .panel-left-header {
+      padding: 10px;
+      border-bottom: 1px solid #f1f5f9;
+      flex-shrink: 0;
+    }
+    .search-input {
+      width: 100%;
+      padding: 6px 10px;
+      border: 1px solid #e2e8f0;
+      border-radius: 5px;
+      font-size: 12px;
+      background: #f8fafc;
+      outline: none;
+      color: #1e293b;
+    }
+    .search-input:focus { border-color: #3b82f6; background: white; }
+    .search-input::placeholder { color: #94a3b8; }
+    .group-list { overflow-y: auto; flex: 1; }
+
+    /* ── Group item ──────────────────────────────── */
+    .group-item {
+      padding: 9px 12px;
+      cursor: pointer;
+      border-bottom: 1px solid #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      border-left: 3px solid transparent;
+      transition: background 80ms;
+    }
+    .group-item:hover { background: #f8fafc; }
+    .group-item.selected { background: #eff6ff; border-left-color: #3b82f6; }
+
+    .group-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .group-id {
+      font-family: monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0f172a;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .badge {
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    .badge-zip    { background: #f1f5f9; color: #64748b; }
+    .badge-folder { background: #f0fdf4; color: #15803d; }
+
+    .tag-row { display: flex; gap: 4px; flex-wrap: wrap; }
+    .tag { font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 500; }
+    .tag-task { background: #fef9c3; color: #854d0e; }
+    .tag-pol  { background: #dbeafe; color: #1e40af; }
+    .tag-rep  { background: #dcfce7; color: #166534; }
+    .tag-mut  { background: #fce7f3; color: #9d174d; }
+
+    .group-item-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .seed-stat { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #64748b; }
+    .progress-bar-wrap {
+      flex: 1;
+      height: 4px;
+      background: #e2e8f0;
+      border-radius: 2px;
+      overflow: hidden;
+      max-width: 60px;
+    }
+    .progress-bar-fill { height: 100%; background: #22c55e; border-radius: 2px; }
+    .steps-label { font-size: 10px; color: #94a3b8; font-family: monospace; }
+
+    /* ── Right panel ─────────────────────────────── */
+    .panel-right { overflow-y: auto; padding: 28px 32px; }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      color: #94a3b8;
+      gap: 10px;
+      text-align: center;
+    }
+    .empty-state p { font-size: 13px; }
+
+    /* ── Detail ──────────────────────────────────── */
+    .detail-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 28px;
+    }
+    .detail-id {
+      font-family: monospace;
+      font-size: 24px;
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: -0.02em;
+    }
+
+    .section { margin-bottom: 28px; }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .section-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+    }
+
+    /* ── Config grid ─────────────────────────────── */
+    .config-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+    .config-cell { background: white; border: 1px solid #e2e8f0; border-radius: 7px; padding: 9px 11px; }
+    .config-key {
+      font-size: 10px;
+      color: #94a3b8;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 3px;
+    }
+    .config-val { font-family: monospace; font-size: 14px; font-weight: 700; color: #0f172a; }
+    .config-val.is-string { font-size: 12px; }
+
+    /* ── Seeds ───────────────────────────────────── */
+    .seeds-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+    .seed-chip {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 11px;
+      border-radius: 6px;
+      font-family: monospace;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid;
+      user-select: none;
+    }
+    .seed-chip { cursor: pointer; transition: border-color 80ms, background 80ms; }
+    .seed-chip.has-metrics { background: #f0fdf4; border-color: #86efac; color: #15803d; }
+    .seed-chip:not(.has-metrics) { background: #f8fafc; border-color: #e2e8f0; color: #94a3b8; }
+    .seed-chip.selected { background: #eff6ff !important; border-color: #3b82f6 !important; color: #1e40af !important; }
+    .seed-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .seed-chip.has-metrics .seed-dot { background: #22c55e; }
+    .seed-chip:not(.has-metrics) .seed-dot { background: #cbd5e1; }
+    .seed-chip.selected .seed-dot { background: #3b82f6 !important; }
+
+    /* ── Charts row (two-column) ─────────────────── */
+    .charts-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-bottom: 28px;
+      align-items: start;
+    }
+    .chart-col { display: flex; flex-direction: column; gap: 0; }
+
+    /* ── Shared panel controls ────────────────────── */
+    .panel-select {
+      font-size: 11px;
+      padding: 4px 8px;
+      border: 1px solid #e2e8f0;
+      border-radius: 5px;
+      background: white;
+      color: #334155;
+      cursor: pointer;
+      outline: none;
+    }
+    .panel-select:focus { border-color: #3b82f6; }
+
+    /* ── Coverage chart ───────────────────────────── */
+    .chart-container {
+      background: white;
+      border: 1px solid #e2e8f0;
+      border-radius: 7px;
+      overflow: hidden;
+      min-height: 260px;
+    }
+    .chart-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      height: 260px;
+      color: #94a3b8;
+      font-size: 12px;
+    }
+    .chart-state.error { color: #ef4444; }
+
+    /* ── Repertoire map ───────────────────────────── */
+    .map-container {
+      background: white;
+      border: 1px solid #e2e8f0;
+      border-radius: 7px;
+      overflow: hidden;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .map-container img { width: 100%; height: auto; display: block; }
+
+    /* ── Seed data body ──────────────────────────── */
+    .seed-data-body {
+      display: grid;
+      grid-template-columns: 200px 1fr;
+      gap: 16px;
+      align-items: start;
+      margin-top: 10px;
+    }
+    .stats-panel { display: flex; flex-direction: column; gap: 8px; }
+    .stat-row { background: white; border: 1px solid #e2e8f0; border-radius: 7px; padding: 9px 11px; }
+    .stat-key {
+      font-size: 10px; color: #94a3b8; font-weight: 500;
+      text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 3px;
+    }
+    .stat-val { font-family: monospace; font-size: 16px; font-weight: 700; color: #0f172a; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 22px;
+      height: 22px;
+      border: 2px solid #e2e8f0;
+      border-top-color: #3b82f6;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    /* ── Full config ─────────────────────────────── */
+    details { margin-top: 4px; }
+    summary {
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      user-select: none;
+      padding: 4px 0;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    summary::before { content: '▶'; font-size: 9px; transition: transform 0.15s; }
+    details[open] summary::before { transform: rotate(90deg); }
+    .cfg-tree {
+      margin-top: 10px;
+      font-family: monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      background: white;
+      border: 1px solid #e2e8f0;
+      border-radius: 7px;
+      padding: 14px 16px;
+      white-space: pre;
+      overflow-x: auto;
+      color: #334155;
+    }
+    .cfg-key  { color: #0f172a; font-weight: 600; }
+    .cfg-str  { color: #0369a1; }
+    .cfg-num  { color: #7c3aed; }
+    .cfg-null { color: #94a3b8; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>QD Experiment Viewer</h1>
+  <span id="status-badge">loading…</span>
+</header>
+
+<main>
+  <div class="panel-left">
+    <div class="panel-left-header">
+      <input class="search-input" id="search" type="text"
+             placeholder="Filter by id, task, policy…" autocomplete="off">
+    </div>
+    <div class="group-list" id="group-list"></div>
+  </div>
+
+  <div class="panel-right" id="panel-right">
+    <div class="empty-state">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.35">
+        <rect x="2" y="3" width="20" height="14" rx="2"/>
+        <path d="M8 21h8M12 17v4"/>
+      </svg>
+      <p>Select a group to view details</p>
+    </div>
+  </div>
+</main>
+
+<script>
+  // ── State ──────────────────────────────────────────────────────────
+  let allGroups = [];
+  let selectedId = null;
+  let currentMetric = 'coverage';
+  let currentSeed = 0;
+  const chartCache       = {};  // "groupId:metric" → W&B response data
+  const mapCache         = {};  // "groupId:seed"   → { image, task }
+  const finalsCache      = {};  // "groupId"        → [{id, finals:{...}}]
+  const lineagesCache    = {};  // "groupId:seed"   → {scatter, lines, n_lineages}
+  const mapSegmentsCache = {};  // "groupId"        → {x, y}
+  let   csData           = null;  // last centroid-samples response
+  let   csIndiv          = 0;     // current individual index (single mode)
+
+  // ── Boot ───────────────────────────────────────────────────────────
+  async function init() {
+    try {
+      const res = await fetch('/api/groups');
+      allGroups = await res.json();
+      document.getElementById('status-badge').textContent =
+        `${allGroups.length} group${allGroups.length !== 1 ? 's' : ''}`;
+      renderList(allGroups);
+    } catch {
+      document.getElementById('status-badge').textContent = 'error loading groups';
+    }
+  }
+
+  // ── Group list ─────────────────────────────────────────────────────
+  function renderList(groups) {
+    const el = document.getElementById('group-list');
+    el.innerHTML = '';
+    if (groups.length === 0) {
+      el.innerHTML = '<div style="padding:20px;color:#94a3b8;font-size:12px;text-align:center">No groups found</div>';
+      return;
+    }
+    for (const g of groups) el.appendChild(makeGroupItem(g));
+  }
+
+  function makeGroupItem(g) {
+    const cfg = g.cfg || {};
+    const frac = g.n_seeds > 0 ? (g.n_metrics / g.n_seeds) * 100 : 0;
+    const div = document.createElement('div');
+    div.className = 'group-item' + (g.id === selectedId ? ' selected' : '');
+    div.dataset.id = g.id;
+    div.innerHTML = `
+      <div class="group-item-top">
+        <span class="group-id" title="${g.id}">${g.id}</span>
+        <span class="badge ${g.zipped ? 'badge-zip' : 'badge-folder'}">${g.zipped ? 'zip' : 'dir'}</span>
+      </div>
+      <div class="tag-row">
+        ${cfg.task       ? `<span class="tag tag-task">${cfg.task}</span>`       : ''}
+        ${cfg.policy     ? `<span class="tag tag-pol">${cfg.policy}</span>`      : ''}
+        ${cfg.repertoire ? `<span class="tag tag-rep">${cfg.repertoire}</span>`  : ''}
+        ${cfg.mutation   ? `<span class="tag tag-mut">${cfg.mutation}</span>`    : ''}
+      </div>
+      <div class="group-item-bottom">
+        <span class="seed-stat">
+          ${g.n_metrics}/${g.n_seeds}
+          <div class="progress-bar-wrap">
+            <div class="progress-bar-fill" style="width:${frac}%"></div>
+          </div>
+        </span>
+        ${cfg.train_steps != null ? `<span class="steps-label">${fmtNum(cfg.train_steps)} steps</span>` : ''}
+      </div>`;
+    div.addEventListener('click', () => selectGroup(g.id));
+    return div;
+  }
+
+  // ── Search ─────────────────────────────────────────────────────────
+  document.getElementById('search').addEventListener('input', e => {
+    const q = e.target.value.toLowerCase().trim();
+    renderList(q ? allGroups.filter(g => {
+      const c = g.cfg || {};
+      return g.id.includes(q)
+        || (c.task || '').includes(q)
+        || (c.policy || '').includes(q)
+        || (c.repertoire || '').includes(q)
+        || (c.mutation || '').includes(q);
+    }) : allGroups);
+  });
+
+  // ── Select group ───────────────────────────────────────────────────
+  async function selectGroup(id) {
+    if (selectedId === id) return;
+    selectedId = id;
+    document.querySelectorAll('.group-item').forEach(el =>
+      el.classList.toggle('selected', el.dataset.id === id)
+    );
+    document.getElementById('panel-right').innerHTML =
+      '<div class="empty-state"><p style="color:#94a3b8;font-size:12px">Loading…</p></div>';
+    try {
+      const res = await fetch(`/api/groups/${id}`);
+      if (!res.ok) throw new Error(res.statusText);
+      renderDetail(await res.json());
+    } catch (e) {
+      document.getElementById('panel-right').innerHTML =
+        `<div class="empty-state"><p style="color:#ef4444">Failed: ${e.message}</p></div>`;
+    }
+  }
+
+  // ── Detail panel ───────────────────────────────────────────────────
+  function renderDetail(data) {
+    const cfg = data.cfg || {};
+    const withMetrics   = new Set(data.seeds_with_metrics   || []);
+    const withLineages  = new Set(data.seeds_with_lineages  || []);
+
+    const cfgCells = [
+      { key: 'task',         val: cfg.task?.which },
+      { key: 'policy',       val: cfg.policy?.which },
+      { key: 'repertoire',   val: cfg.repertoire?.which },
+      { key: 'mutation',     val: cfg.mutation?.which },
+      { key: 'train_steps',  val: cfg.train_steps },
+      { key: 'N (pop)',      val: cfg.N },
+      { key: 'K (evals)',    val: cfg.K },
+      { key: 'nb_centroids', val: cfg.nb_centroids },
+    ].filter(c => c.val != null);
+
+    const configGrid = cfgCells.map(({ key, val }) => {
+      const isStr = typeof val === 'string';
+      return `<div class="config-cell">
+        <div class="config-key">${key}</div>
+        <div class="config-val ${isStr ? 'is-string' : ''}">${val}</div>
+      </div>`;
+    }).join('');
+
+    const seedChips = (data.seeds || []).map((s, i) => {
+      const hasMet = withMetrics.has(s);
+      const hasLin = withLineages.has(s);
+      return `<div class="seed-chip ${hasMet ? 'has-metrics' : ''}" data-seed="${s}" data-seed-index="${i}">
+        <span class="seed-dot"></span>seed ${s}${hasLin ? ' <span style="font-size:9px;opacity:0.7" title="has lineage data">🌿</span>' : ''}
+      </div>`;
+    }).join('');
+
+    const metricOptions = [
+      { value: 'coverage',             label: 'Coverage' },
+      { value: 'qd_score',             label: 'QD Score' },
+      { value: 'avg_fitness',          label: 'Avg Fitness' },
+      { value: 'best_fitness',         label: 'Best Fitness' },
+      { value: 'nb_genotypes_added',   label: 'Genotypes Added' },
+      { value: 'avg_genetic_distance', label: 'Genetic Distance' },
+    ].map(o =>
+      `<option value="${o.value}" ${o.value === currentMetric ? 'selected' : ''}>${o.label}</option>`
+    ).join('');
+
+    document.getElementById('panel-right').innerHTML = `
+      <div class="detail-header">
+        <div class="detail-id">${data.id}</div>
+        <span class="badge ${data.zipped ? 'badge-zip' : 'badge-folder'}">
+          ${data.zipped ? 'zipped' : 'unzipped'}
+        </span>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Config</div>
+        <div class="config-grid">${configGrid || '<span style="color:#94a3b8;font-size:12px">No config found</span>'}</div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">
+          Seeds &mdash; ${data.seeds.length} total &middot; ${withMetrics.size} with metrics
+        </div>
+        <div class="seeds-grid">${seedChips || '<span style="color:#94a3b8;font-size:12px">No seeds found</span>'}</div>
+      </div>
+
+      <div class="section">
+        <div class="section-header" style="margin-bottom:10px">
+          <div class="section-title">Training History</div>
+          <select id="metric-select" class="panel-select">${metricOptions}</select>
+        </div>
+        <div class="chart-container" id="chart-container">
+          <div class="chart-state">
+            <div class="spinner"></div>
+            <span>Fetching from W&amp;B…</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="section" id="seed-data-section">
+        <div class="section-title" id="seed-data-title">Seed Data</div>
+        <div class="seed-data-body">
+          <div class="map-container" id="map-container">
+            <div class="chart-state" style="height:200px;color:#cbd5e1">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/>
+                <polyline points="10 17 15 12 10 7"/>
+                <line x1="15" y1="12" x2="3" y2="12"/>
+              </svg>
+              <span style="font-size:11px">Select seed</span>
+            </div>
+          </div>
+          <div class="stats-panel" id="stats-panel">
+            <div class="stat-row" style="color:#94a3b8;font-size:12px;display:flex;align-items:center;gap:8px;min-height:200px;justify-content:center;flex-direction:column">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/>
+                <polyline points="10 17 15 12 10 7"/>
+                <line x1="15" y1="12" x2="3" y2="12"/>
+              </svg>
+              Select a seed above
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section" id="lineage-section" style="display:none">
+        <div class="section-header" style="margin-bottom:10px">
+          <div class="section-title">Lineage 3D</div>
+          <span id="lineage-info" style="font-size:11px;color:#94a3b8"></span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 400px;gap:12px;align-items:start">
+          <div id="lineage-container" style="background:white;border:1px solid #e2e8f0;border-radius:7px;overflow:hidden;min-height:500px;display:flex;align-items:center;justify-content:center"></div>
+          <div id="centroid-samples-panel" style="display:none;background:white;border:1px solid #e2e8f0;border-radius:7px;overflow:hidden">
+            <div style="padding:10px 14px;border-bottom:1px solid #f1f5f9;display:flex;flex-direction:column;gap:8px">
+              <span id="centroid-samples-info" style="font-size:11px;color:#94a3b8"></span>
+              <div style="display:flex;gap:16px;font-size:12px;align-items:center">
+                <label style="display:flex;align-items:center;gap:5px;cursor:pointer;user-select:none">
+                  <input type="checkbox" id="show-m-samples" checked style="accent-color:#FC4F30">
+                  <span style="color:#FC4F30;font-weight:600">m</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:5px;cursor:pointer;user-select:none">
+                  <input type="checkbox" id="show-d-samples" checked style="accent-color:#008FD5">
+                  <span style="color:#008FD5;font-weight:600">d</span>
+                </label>
+                <label style="display:flex;align-items:center;gap:5px;cursor:pointer;user-select:none;margin-left:4px;padding-left:14px;border-left:1px solid #e2e8f0">
+                  <input type="checkbox" id="show-single-indiv">
+                  <span style="color:#475569;font-weight:600">single</span>
+                </label>
+                <div id="indiv-nav" style="display:none;align-items:center;gap:6px;margin-left:4px">
+                  <button id="indiv-prev" style="border:1px solid #e2e8f0;background:white;border-radius:4px;padding:1px 7px;cursor:pointer;font-size:14px;line-height:1.4;color:#475569">‹</button>
+                  <span id="indiv-counter" style="font-size:11px;color:#64748b;font-family:monospace;min-width:52px;text-align:center"></span>
+                  <button id="indiv-next" style="border:1px solid #e2e8f0;background:white;border-radius:4px;padding:1px 7px;cursor:pointer;font-size:14px;line-height:1.4;color:#475569">›</button>
+                </div>
+              </div>
+            </div>
+            <div id="centroid-samples-container"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <details>
+          <summary>Full Config</summary>
+          <div class="cfg-tree">${renderCfgHtml(cfg)}</div>
+        </details>
+      </div>
+    `;
+
+    document.getElementById('metric-select').addEventListener('change', e => {
+      currentMetric = e.target.value;
+      loadWandbData(data.id, currentMetric);
+    });
+
+    document.querySelectorAll('.seed-chip[data-seed]').forEach(chip => {
+      chip.addEventListener('click', () =>
+        selectSeed(data.id, Number(chip.dataset.seed), Number(chip.dataset.seedIndex))
+      );
+    });
+
+    loadWandbData(data.id, currentMetric);
+  }
+
+  // ── Seed selection ─────────────────────────────────────────────────
+  function selectSeed(groupId, seed, seedIndex) {
+    currentSeed = seed;
+
+    document.querySelectorAll('.seed-chip').forEach(chip =>
+      chip.classList.toggle('selected', Number(chip.dataset.seed) === seed)
+    );
+
+    const title = document.getElementById('seed-data-title');
+    if (title) title.textContent = `Seed Data — seed ${seed}`;
+
+    loadMapImage(groupId, seed);
+    loadFinals(groupId, seedIndex);
+    loadLineages(groupId, seed);
+
+    const csPanel = document.getElementById('centroid-samples-panel');
+    if (csPanel) csPanel.style.display = 'none';
+  }
+
+  // ── Repertoire map ─────────────────────────────────────────────────
+  async function loadMapImage(groupId, seed) {
+    const key = `${groupId}:${seed}`;
+    if (mapCache[key]) {
+      renderMapImage(mapCache[key], groupId);
+      return;
+    }
+
+    const container = document.getElementById('map-container');
+    if (!container) return;
+    container.innerHTML = `<div class="chart-state">
+      <div class="spinner"></div>
+      <span>Loading checkpoint…</span>
+    </div>`;
+
+    try {
+      const res = await fetch(`/api/groups/${groupId}/${seed}/map-image`);
+      if (!res.ok) {
+        const detail = (await res.json().catch(() => ({}))).detail || res.statusText;
+        throw new Error(detail);
+      }
+      const data = await res.json();
+      mapCache[key] = data;
+      if (selectedId === groupId) renderMapImage(data, groupId);
+    } catch (e) {
+      const c = document.getElementById('map-container');
+      if (c && selectedId === groupId)
+        c.innerHTML = `<div class="chart-state error">${esc(e.message)}</div>`;
+    }
+  }
+
+  function renderMapImage(data, groupId) {
+    const container = document.getElementById('map-container');
+    if (!container || selectedId !== groupId) return;
+    if (!data.image) {
+      container.innerHTML = '<div class="chart-state">No checkpoint available</div>';
+      return;
+    }
+    container.innerHTML = `<img src="data:image/png;base64,${data.image}" alt="repertoire map">`;
+  }
+
+  // ── Lineage 3D ────────────────────────────────────────────────────
+  async function loadLineages(groupId, seed) {
+    const key = `${groupId}:${seed}`;
+    const section = document.getElementById('lineage-section');
+    if (!section) return;
+
+    if (lineagesCache[key]) {
+      section.style.display = '';
+      renderLineages3D(lineagesCache[key], groupId);
+      return;
+    }
+
+    section.style.display = '';
+    const container = document.getElementById('lineage-container');
+    if (container) container.innerHTML = `<div class="chart-state">
+      <div class="spinner"></div><span>Computing lineages…</span>
+    </div>`;
+
+    try {
+      const res = await fetch(`/api/groups/${groupId}/${seed}/lineages`);
+      if (res.status === 404) {
+        if (container && selectedId === groupId)
+          container.innerHTML = `<div class="chart-state" style="height:200px;color:#cbd5e1">
+            <span>No lineage data for seed ${seed}</span>
+          </div>`;
+        return;
+      }
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      lineagesCache[key] = data;
+      if (selectedId === groupId) {
+        const sec = document.getElementById('lineage-section');
+        if (sec) sec.style.display = '';
+        renderLineages3D(data, groupId);
+      }
+    } catch (e) {
+      const c = document.getElementById('lineage-container');
+      if (c && selectedId === groupId)
+        c.innerHTML = `<div class="chart-state error">${esc(e.message)}</div>`;
+    }
+  }
+
+  function renderLineages3D(data, groupId) {
+    const container = document.getElementById('lineage-container');
+    if (!container || selectedId !== groupId) return;
+
+    const info = document.getElementById('lineage-info');
+    if (info) info.textContent = `${data.n_lineages} lineages · ${data.scatter.x.length} centroids`;
+
+    container.innerHTML = '<div id="lineage-plot" style="width:100%"></div>';
+
+    const { scatter, lines } = data;
+    const maxSz = Math.max(...scatter.size);
+    const markerSizes = scatter.size.map(s => 3 + (s / maxSz) * 12);
+
+    const traces = [
+      {
+        type: 'scatter3d',
+        mode: 'lines',
+        x: lines.x,
+        y: lines.y,
+        z: lines.z,
+        line: { color: 'rgba(100,100,120,0.25)', width: 1.5 },
+        hoverinfo: 'skip',
+        showlegend: false,
+      },
+      {
+        type: 'scatter3d',
+        mode: 'markers',
+        x: scatter.x,
+        y: scatter.y,
+        z: scatter.z,
+        marker: {
+          size: markerSizes,
+          color: scatter.z,
+          colorscale: 'Viridis',
+          showscale: true,
+          colorbar: { title: { text: 'Step', side: 'right' }, thickness: 12, len: 0.65 },
+          opacity: 0.85,
+          line: { width: 0 },
+        },
+        text: scatter.size.map(s => `size: ${Math.round(s)}`),
+        hovertemplate: 'PC1: %{x:.2f}<br>PC2: %{y:.2f}<br>Step: %{z}<br>%{text}<extra></extra>',
+        name: 'Cluster centroids',
+      },
+    ];
+
+    const layout = {
+      margin: { t: 20, r: 20, b: 20, l: 20 },
+      height: 620,
+      scene: {
+        xaxis: { title: { text: 'PC1', font: { size: 11 } }, gridcolor: '#e2e8f0', backgroundcolor: '#f8fafc' },
+        yaxis: { title: { text: 'PC2', font: { size: 11 } }, gridcolor: '#e2e8f0', backgroundcolor: '#f8fafc' },
+        zaxis: { title: { text: 'Generation', font: { size: 11 } }, gridcolor: '#e2e8f0', backgroundcolor: '#f8fafc' },
+        bgcolor: '#f8fafc',
+      },
+      paper_bgcolor: 'white',
+      font: { family: 'system-ui, sans-serif', size: 11, color: '#64748b' },
+      showlegend: false,
+    };
+
+    Plotly.newPlot('lineage-plot', traces, layout, {
+      responsive: true,
+      displayModeBar: true,
+      modeBarButtonsToRemove: ['select2d', 'lasso2d'],
+      displaylogo: false,
+    });
+
+    // Click handler — only fires on the scatter trace (index 1)
+    document.getElementById('lineage-plot').on('plotly_click', evtData => {
+      const pt = evtData.points[0];
+      console.log('lineage click', pt.curveNumber, pt.pointNumber, pt.x, pt.y, pt.z);
+      if (pt.curveNumber !== 1) return;  // ignore line trace clicks
+      // pt.x/y/z are unreliable in 3D — use pointNumber to index the exact data
+      const idx     = pt.pointNumber;
+      const stepIdx = data.scatter.z[idx];
+      const cx      = data.scatter.x[idx];
+      const cy      = data.scatter.y[idx];
+      console.log('→ stepIdx', stepIdx, 'cx', cx, 'cy', cy);
+      loadCentroidSamples(groupId, currentSeed, stepIdx, cx, cy, stepIdx);
+    });
+  }
+
+  async function loadCentroidSamples(groupId, seed, stepIdx, cx, cy, displayStep) {
+    const panel     = document.getElementById('centroid-samples-panel');
+    const info      = document.getElementById('centroid-samples-info');
+    const container = document.getElementById('centroid-samples-container');
+    if (!panel || !container) return;
+
+    panel.style.display = '';
+    info.textContent = `Loading cluster at step ${displayStep}…`;
+    container.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:24px;color:#94a3b8;font-size:12px">
+      <div class="spinner"></div><span>Fetching samples…</span></div>`;
+
+    // Fetch centroid samples + map segments in parallel
+    const [csRes, segs] = await Promise.all([
+      fetch(`/api/groups/${groupId}/${seed}/centroid-samples?step=${stepIdx}&cx=${cx}&cy=${cy}`),
+      (async () => {
+        if (mapSegmentsCache[groupId]) return mapSegmentsCache[groupId];
+        const r = await fetch(`/api/groups/${groupId}/map-segments`);
+        const s = r.ok ? await r.json() : { x: [], y: [] };
+        mapSegmentsCache[groupId] = s;
+        return s;
+      })(),
+    ]).catch(e => { return [null, { x: [], y: [] }, e]; });
+
+    if (!csRes || !csRes.ok) {
+      const err = csRes ? await csRes.json().catch(() => ({ detail: csRes.statusText })) : { detail: 'fetch failed' };
+      container.innerHTML = `<div style="padding:16px;color:#ef4444;font-size:12px">Error: ${err.detail}</div>`;
+      return;
+    }
+
+    const d = await csRes.json();
+    csData  = d;
+    csIndiv = 0;
+    info.textContent = `${d.n_genotypes} genotypes · cluster ${d.cluster + 1}/${d.n_clusters} · step ${displayStep}`;
+
+    renderCentroidSamples2D(segs);
+    wireCSControls(segs);
+  }
+
+  function csSlice(pts, single) {
+    if (!single || !csData) return pts;
+    const start = csIndiv * csData.n_evals;
+    return pts.slice(start, start + csData.n_evals);
+  }
+
+  function updateCsTraces() {
+    if (!csData) return;
+    const cbM    = document.getElementById('show-m-samples');
+    const cbD    = document.getElementById('show-d-samples');
+    const single = document.getElementById('show-single-indiv')?.checked;
+    const mPts   = csSlice(csData.m_points, single);
+    const dPts   = csSlice(csData.d_points, single);
+    Plotly.restyle('cs-plot', {
+      x: [mPts.map(p => p[0]), dPts.map(p => p[0])],
+      y: [mPts.map(p => p[1]), dPts.map(p => p[1])],
+      visible: [cbM.checked, cbD.checked],
+    }, [0, 1]);
+
+    // Update individual counter
+    const counter = document.getElementById('indiv-counter');
+    if (counter && single) counter.textContent = `${csIndiv + 1} / ${csData.n_genotypes}`;
+  }
+
+  function wireCSControls(segs) {
+    const cbM    = document.getElementById('show-m-samples');
+    const cbD    = document.getElementById('show-d-samples');
+    const cbSing = document.getElementById('show-single-indiv');
+    const nav    = document.getElementById('indiv-nav');
+    const prev   = document.getElementById('indiv-prev');
+    const next   = document.getElementById('indiv-next');
+    if (!cbM || !cbD || !cbSing) return;
+
+    cbM.onchange = cbD.onchange = () => updateCsTraces();
+
+    cbSing.onchange = () => {
+      const on = cbSing.checked;
+      if (nav) nav.style.display = on ? 'inline-flex' : 'none';
+      csIndiv = 0;
+      updateCsTraces();
+    };
+
+    if (prev) prev.onclick = () => {
+      if (!csData) return;
+      csIndiv = (csIndiv - 1 + csData.n_genotypes) % csData.n_genotypes;
+      updateCsTraces();
+    };
+    if (next) next.onclick = () => {
+      if (!csData) return;
+      csIndiv = (csIndiv + 1) % csData.n_genotypes;
+      updateCsTraces();
+    };
+  }
+
+  function renderCentroidSamples2D(segs) {
+    if (!csData) return;
+    const container = document.getElementById('centroid-samples-container');
+    container.innerHTML = '<div id="cs-plot" style="width:100%"></div>';
+
+    const cbM    = document.getElementById('show-m-samples');
+    const cbD    = document.getElementById('show-d-samples');
+    const single = document.getElementById('show-single-indiv')?.checked;
+    const mPts   = csSlice(csData.m_points, single);
+    const dPts   = csSlice(csData.d_points, single);
+
+    const mkScatter = (pts, color, name, visible) => ({
+      type: 'scatter', mode: 'markers', name,
+      x: pts.map(p => p[0]), y: pts.map(p => p[1]),
+      marker: { size: 3, color, opacity: 0.3, line: { width: 0 } },
+      hovertemplate: `${name}: (%{x:.3f}, %{y:.3f})<extra></extra>`,
+      visible,
+    });
+
+    const traces = [
+      mkScatter(mPts, '#FC4F30', 'm_samples', cbM?.checked ?? true),
+      mkScatter(dPts, '#008FD5', 'd_samples', cbD?.checked ?? true),
+    ];
+
+    // Map wall overlay
+    if (segs && segs.x && segs.x.length) {
+      traces.push({
+        type: 'scatter', mode: 'lines', name: 'walls',
+        x: segs.x, y: segs.y,
+        line: { color: '#1e293b', width: 3 },
+        hoverinfo: 'skip', showlegend: false,
+      });
+    }
+
+    const layout = {
+      margin: { t: 10, r: 10, b: 36, l: 36 },
+      height: 500,
+      xaxis: { range: [0, 1], gridcolor: '#e2e8f0', zeroline: false, title: { text: 'BD₁', font: { size: 10 } } },
+      yaxis: { range: [0, 1], gridcolor: '#e2e8f0', zeroline: false, scaleanchor: 'x', title: { text: 'BD₂', font: { size: 10 } } },
+      paper_bgcolor: 'white', plot_bgcolor: 'white',
+      font: { family: 'system-ui, sans-serif', size: 10, color: '#64748b' },
+      showlegend: false,
+    };
+
+    Plotly.newPlot('cs-plot', traces, layout, { responsive: true, displayModeBar: false });
+  }
+
+  // ── Finals / seed stats ────────────────────────────────────────────
+  async function loadFinals(groupId, seedIndex) {
+    if (finalsCache[groupId]) {
+      renderStats(finalsCache[groupId], seedIndex, groupId);
+      return;
+    }
+    const panel = document.getElementById('stats-panel');
+    if (!panel) return;
+    panel.innerHTML = `<div class="stat-row" style="display:flex;align-items:center;gap:8px;min-height:200px;justify-content:center">
+      <div class="spinner"></div><span style="color:#94a3b8;font-size:12px">Fetching from W&amp;B…</span>
+    </div>`;
+    try {
+      const res = await fetch(`/api/groups/${groupId}/finals`);
+      if (!res.ok) throw new Error(await res.text());
+      const finals = await res.json();
+      finalsCache[groupId] = finals;
+      if (selectedId === groupId) renderStats(finals, seedIndex, groupId);
+    } catch (e) {
+      const p = document.getElementById('stats-panel');
+      if (p && selectedId === groupId)
+        p.innerHTML = `<div class="stat-row" style="color:#ef4444;font-size:12px;padding:10px">W&amp;B error: ${esc(e.message)}</div>`;
+    }
+  }
+
+  function renderStats(finals, seedIndex, groupId) {
+    const panel = document.getElementById('stats-panel');
+    if (!panel || selectedId !== groupId) return;
+    const run = finals[seedIndex];
+    if (!run) {
+      panel.innerHTML = `<div class="stat-row" style="color:#94a3b8;font-size:12px;padding:10px">No W&amp;B data for seed ${seedIndex}</div>`;
+      return;
+    }
+    const f = run.finals || {};
+    const STATS = [
+      { key: 'Coverage',  field: 'coverage' },
+      { key: 'QD Score',  field: 'qd_score' },
+      { key: 'H(d) avg',  field: 'D:B:H_128 (avg)' },
+      { key: 'H(m) avg',  field: 'DM:B:H_128 (avg)' },
+    ];
+    panel.innerHTML = STATS.map(({ key, field }) => {
+      const val = f[field];
+      return `<div class="stat-row">
+        <div class="stat-key">${key}</div>
+        <div class="stat-val">${val != null ? Number(val).toFixed(4) : '—'}</div>
+      </div>`;
+    }).join('');
+  }
+
+  // ── W&B chart ──────────────────────────────────────────────────────
+  async function loadWandbData(groupId, metric) {
+    const key = `${groupId}:${metric}`;
+    if (chartCache[key]) {
+      renderChart(chartCache[key], metric, groupId);
+      return;
+    }
+
+    const container = document.getElementById('chart-container');
+    if (!container) return;
+    container.innerHTML = `<div class="chart-state">
+      <div class="spinner"></div>
+      <span>Fetching from W&amp;B…</span>
+    </div>`;
+
+    try {
+      const res = await fetch(`/api/groups/${groupId}/wandb?metrics=${metric}`);
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      chartCache[key] = data;
+      // Guard: user may have switched groups while loading
+      if (selectedId === groupId) renderChart(data, metric, groupId);
+    } catch (e) {
+      const c = document.getElementById('chart-container');
+      if (c && selectedId === groupId)
+        c.innerHTML = `<div class="chart-state error">W&amp;B error: ${esc(e.message)}</div>`;
+    }
+  }
+
+  function renderChart(data, metric, groupId) {
+    const container = document.getElementById('chart-container');
+    if (!container || selectedId !== groupId) return;
+
+    const runs = (data.runs || []).filter(r => Array.isArray(r[metric]) && r[metric].length > 0);
+
+    if (runs.length === 0) {
+      container.innerHTML = `<div class="chart-state">No W&amp;B data for <b>${metric}</b> in this group</div>`;
+      return;
+    }
+
+    container.innerHTML = '<div id="plotly-chart" style="width:100%"></div>';
+
+    const blue = '#3b82f6';
+    const blueDark = '#1d4ed8';
+
+    // Seed traces (thin, transparent)
+    const seedTraces = runs.map((run, i) => ({
+      x: run.steps,
+      y: run[metric],
+      type: 'scatter',
+      mode: 'lines',
+      name: `seed ${i}`,
+      line: { width: 1, color: blue },
+      opacity: 0.3,
+      showlegend: false,
+      hovertemplate: `step %{x}<br>${metric}: %{y:.4f}<extra>seed ${i}</extra>`,
+    }));
+
+    // Mean ± std traces
+    const stats = computeStats(runs, metric);
+    const fillTrace = stats ? {
+      x: [...stats.steps, ...stats.steps.slice().reverse()],
+      y: [...stats.means.map((m, i) => m + stats.stds[i]),
+          ...stats.means.map((m, i) => m - stats.stds[i]).reverse()],
+      type: 'scatter',
+      fill: 'toself',
+      fillcolor: 'rgba(59,130,246,0.10)',
+      line: { color: 'transparent' },
+      showlegend: false,
+      hoverinfo: 'skip',
+    } : null;
+
+    const meanTrace = stats ? {
+      x: stats.steps,
+      y: stats.means,
+      type: 'scatter',
+      mode: 'lines',
+      name: 'mean',
+      line: { width: 2.5, color: blueDark },
+      hovertemplate: `step %{x}<br>mean ${metric}: %{y:.4f}<extra>mean</extra>`,
+    } : null;
+
+    const traces = [];
+    if (fillTrace)  traces.push(fillTrace);
+    traces.push(...seedTraces);
+    if (meanTrace)  traces.push(meanTrace);
+
+    const layout = {
+      margin: { t: 16, r: 16, b: 44, l: 54 },
+      xaxis: {
+        title: { text: 'step', font: { size: 11 }, standoff: 8 },
+        gridcolor: '#f1f5f9',
+        linecolor: '#e2e8f0',
+        tickfont: { size: 10 },
+        tickformat: '~s',
+      },
+      yaxis: {
+        title: { text: metric, font: { size: 11 }, standoff: 8 },
+        gridcolor: '#f1f5f9',
+        linecolor: '#e2e8f0',
+        tickfont: { size: 10 },
+      },
+      plot_bgcolor: 'white',
+      paper_bgcolor: 'white',
+      font: { family: 'system-ui, sans-serif', size: 11, color: '#64748b' },
+      legend: { x: 0.02, y: 0.98, xanchor: 'left', yanchor: 'top',
+                bgcolor: 'rgba(255,255,255,0.85)', bordercolor: '#e2e8f0', borderwidth: 1 },
+      height: 280,
+      hovermode: 'x unified',
+    };
+
+    Plotly.newPlot('plotly-chart', traces, layout, {
+      responsive: true,
+      displayModeBar: true,
+      modeBarButtonsToRemove: ['select2d', 'lasso2d', 'autoScale2d'],
+      displaylogo: false,
+    });
+  }
+
+  function computeStats(runs, metric) {
+    const valid = runs.filter(r => r[metric]?.length > 0);
+    if (valid.length === 0) return null;
+    // Reference: run with most data points
+    const ref = valid.reduce((a, b) => (a.steps.length >= b.steps.length ? a : b));
+    const n = ref.steps.length;
+    const means = [], stds = [];
+    for (let i = 0; i < n; i++) {
+      const vals = valid
+        .filter(r => i < r[metric].length)
+        .map(r => r[metric][i])
+        .filter(v => v != null && !isNaN(v));
+      if (vals.length === 0) { means.push(null); stds.push(0); continue; }
+      const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+      const std  = Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length);
+      means.push(mean);
+      stds.push(std);
+    }
+    return { steps: ref.steps, means, stds };
+  }
+
+  // ── Config tree ────────────────────────────────────────────────────
+  function renderCfgHtml(obj, depth = 0) {
+    if (obj === null || obj === undefined) return '<span class="cfg-null">null</span>';
+    if (typeof obj === 'string')  return `<span class="cfg-str">"${esc(obj)}"</span>`;
+    if (typeof obj === 'number' || typeof obj === 'boolean') return `<span class="cfg-num">${obj}</span>`;
+    if (Array.isArray(obj)) {
+      if (obj.length === 0) return '[]';
+      return `[${obj.map(v => renderCfgHtml(v, depth + 1)).join(', ')}]`;
+    }
+    if (typeof obj === 'object') {
+      const pad  = '  '.repeat(depth + 1);
+      const close = '  '.repeat(depth);
+      const entries = Object.entries(obj).map(([k, v]) =>
+        `${pad}<span class="cfg-key">${esc(k)}</span>: ${renderCfgHtml(v, depth + 1)}`
+      );
+      return `{\n${entries.join('\n')}\n${close}}`;
+    }
+    return esc(String(obj));
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function fmtNum(n) {
+    return Number(n).toLocaleString();
+  }
+
+  init();
+</script>
+</body>
+</html>
