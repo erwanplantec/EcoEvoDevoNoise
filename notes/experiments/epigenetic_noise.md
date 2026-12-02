@@ -2,9 +2,9 @@
 
 - **Config:** `configs/epigenetic_noise.yml`
 - **Data:** `data/epigenetic_noise/sigma=<S>/`
-- **Commit / jobs:** _on launch_
+- **Commit / jobs:** `413f12a` · job `10132` on `real` (seeds 0-9)
 - **Dates:** created 2026-12-02
-- **Status:** planned
+- **Status:** running
 - **Parent:** [baseline](baseline.md): only the amplitude of the developmental noise changes
 
 ## Objective

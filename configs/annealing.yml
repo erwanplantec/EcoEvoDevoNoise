@@ -1,0 +1,84 @@
+# Effect of annealing the mutation size (linear decay along lineages), over 100k generations.
+# Note: notes/experiments/annealing.md
+# Other differences with configs/baseline.yml: train_steps, and the saving / evaluation periods.
+# Submit with --time=12:00:00 (the default 4h is too short).
+N: 4096                  # offspring per generation
+K: 1                     # one development / rollout per offspring
+train_steps: 100_000
+nb_centroids: 512
+nb_init_genotypes: 1024
+
+
+policy:                  # stochastic development: z ~ N(0, sigma^2) -> deconv hypernetwork -> CTRNN weights
+  which: "hypernet"
+  latent_dims: 2
+  sigma: 0.05            # developmental noise (fixed, not evolved)
+  sigma_is_parameter: false
+  latent_distribution: "normal"
+  latent_is_parameter: false
+  activation: "tanh"
+  final_activation: "tanh"
+  dt: 0.1
+  T: 1.0
+
+task:
+  which: "kpx"
+  map: "standard"
+  interface: "direct"
+  fitness: "energy"
+  descriptor: "xy"       # final position
+  max_steps: 500
+  nb_lasers: 5
+  lasers_topo: "front"
+  make_quad: false
+  action_noise: 0.0      # the only stochasticity within a genotype is developmental
+  sigma_init: 0.0
+  fitness_noise: 0.0
+
+repertoire:
+  which: "me"
+  max_age: 5             # oldest age present in the repertoire (newborn = 1); same lifespan as the old max_age 4
+  replace_probability: 0.0
+  extinction_probability: 0.0
+
+mutation:
+  which: "annealed"      # sigma = clip(sigma_zero - decay * g, sigma_min, sigma_zero), g = lineage generation
+  decay_mode: "linear"
+  sigma_zero: 0.03       # sigma_mut of the baseline
+  sigma_min: 0.0001
+  decay: 0.0             # per lineage generation (~0.377 per training step in the baseline), swept below
+  warmup: 0              # lineage generations before the decay starts
+  mut_rate: 1.0
+
+intervention:            # only niches around the start position are viable during the warmup
+  which: "warmup_viability"
+  warmup: 500
+  width: 0.1
+  center: [0.15, 0.15]
+
+logging:                 # repertoire metrics (coverage, fitness, genotypic / phenotypic distance, ...)
+  every: 10              # generations between two computations
+  chunk_size: 100
+
+samples:
+  every: 500
+  size: 32
+
+population:              # every occupant, genotypes compressed by a random projection (clustering)
+  every: 10
+  projection_dim: 128
+
+genealogy: true          # parent niche of every newborn, every generation (exact lineages)
+
+checkpoints:
+  every: 5_000
+  keep_last: 1
+
+evaluation:              # developmental / mutational distributions
+  every: 50              # 32 x 64 x 2 = 4096 rollouts, i.e. as many as one generation
+  sample_size: 32
+  K: 64
+
+sweep_on:                # written with a dot: YAML reads 4e-7 as a string
+  mutation:
+    decay: [0.0, 4.0e-7, 8.0e-7, 1.6e-6, 4.0e-6, 8.0e-6]   # 0 = constant sigma; 8e-7 reaches sigma_min at ~100k steps
