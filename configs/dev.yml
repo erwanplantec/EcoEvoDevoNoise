@@ -1,3 +1,5 @@
+# Tiny run for development (a few seconds on CPU), not an experiment:
+#   JAX_PLATFORMS=cpu uv run python -m scripts.run_experiment configs/dev.yml
 N: 8
 K: 3
 train_steps: 8
@@ -30,6 +32,7 @@ mutation:
   warmup: 1000
 
 evaluation:
+  every: 2
   sample_size: 4
   K: 64
 
@@ -39,7 +42,16 @@ intervention:
   width: 0.1
   center: [0.15, 0.15]
 
+seeds: "0-1"
 
+checkpoints:
+  every: 4
+  keep_last: 1
 
+samples:
+  every: 2
+  size: 4
 
-
+sweep_on:
+  mutation:
+    sigma_zero: [0.1, 0.2]

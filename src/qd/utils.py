@@ -47,3 +47,14 @@ def do_hierarchical_selection(selection_mask, selection_vars, indices, num_centr
 
     return selection_mask
 
+
+def compute_specialisation(descriptors: jax.Array, decay_rate: float=0.1)->jax.Array|float:
+    """Per-sample similarity to the K-1 other descriptors of the same genotype, (K, B) -> (K,)."""
+    K, B = descriptors.shape
+    dists = jnp.linalg.norm(descriptors[:,None]-descriptors[None], axis=-1) #(K,K)
+    effects = jnp.where(jnp.identity(K, dtype=jnp.bool), 0.0, jnp.exp(-dists/decay_rate))
+    if K>1:
+        scores = (1/(K-1)) * jnp.sum(effects, axis=0)
+    else :
+        scores = 1.0
+    return scores

@@ -3,7 +3,7 @@ from .mapelites import (MapElitesRepertoire,
                         get_cells_indices, 
                         GenotypeInfos, 
                         NicheInfos)
-from .spe_mapelites import compute_specialisation
+from .utils import compute_specialisation
 from ..utils import pytree_repeat
 
 import jax

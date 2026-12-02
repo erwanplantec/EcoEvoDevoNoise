@@ -10,10 +10,6 @@ def empty_cells(repertoire, del_mask):
     repertoire = repertoire.replace(
         fitnesses = jnp.where(del_mask, -jnp.inf, repertoire.fitnesses)
     )
-    if hasattr(repertoire, "spe_scores"):
-        repertoire = repertoire.replace(
-            spe_scores = jnp.where(del_mask, -jnp.inf, repertoire.spe_scores) #type:ignore
-        )
     return repertoire
 
 class Intervention:

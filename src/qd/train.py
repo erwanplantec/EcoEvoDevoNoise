@@ -15,7 +15,6 @@ from .mapelites import MapElitesRepertoire
 from ..intervention import Intervention
 from ..tasks.core import Task
 from ..policy import Policy
-from ..log import WandbLogger
 
 type RNGKey=jax.Array
 type Genotype=PyTree
@@ -33,7 +32,6 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                   policy_fctry: Callable[[RNGKey], Policy],
                   N: int,
                   K: int,
-                  train_steps: int,
                   centroids: jax.Array,
                   *,
                   crossover_fn: CrossoverFunction|None=None,
@@ -43,13 +41,17 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                   nb_devices: int|None=None,
                   nb_init_genotypes: int|None=None,
                   mutation_fn_is_batched: bool=False,
-                  logger: WandbLogger|None=None,
-                  ckpt_fn: Callable[[TrainState],None]|None=None,
-                  return_trace: bool=False,
-                  verbose: bool=False,
+                  evaluation_fn: Callable|None=None,
+                  evaluation_every: int=1,
                   repertoire_kwargs: dict={}):
     """
-    make training function
+    Returns (init_fn, train_chunk):
+      init_fn(key) -> TrainState
+      train_chunk(state, n) -> (TrainState, metrics, eval_metrics): n generations in one jitted scan;
+        the metrics have a leading axis n. eval_metrics (evaluation_fn) are only computed at
+        generations that are multiples of `evaluation_every`; the other rows are zeros.
+    All the randomness comes from state.key, so results do not depend on how generations are
+    split into chunks. No host callback: logging and saving happen between chunks.
     """
     _outer_infos_axes = {"intervention": None, "parent_bd": 0}
     if K>0:
@@ -82,7 +84,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         batched_crossover_fn = jax.jit(jax.vmap(crossover_fn))
     # ---
     @eqx.filter_jit
-    def _train_step(state: TrainState, step: int)->tuple[TrainState,dict|None]:
+    def _train_step(state: TrainState, _)->tuple[TrainState,tuple[dict,dict]]:
 
         if _do_crossover:
             new_key, key_intervention, key_sample, key_pair, key_cross, key_mut, key_task, key_add, key_eval = jr.split(state.key, 9)
@@ -118,33 +120,29 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                                  descriptors=descriptors, repertoire_infos=repertoire_infos, 
                                  parents_infos=parents_infos)
         else:
-            metrics = None
+            metrics = {}
 
+        if evaluation_fn is not None:
+            eval_metrics = jax.lax.cond(state.steps%evaluation_every==0,
+                                        evaluation_fn,
+                                        lambda s, k: jax.tree.map(lambda x: jnp.zeros(x.shape, x.dtype),
+                                                                  jax.eval_shape(evaluation_fn, s, k)),
+                                        state, key_eval)
+        else:
+            eval_metrics = {}
 
-        if logger is not None:
-            logger.log(metrics, state, key_eval)
-
-        if ckpt_fn is not None:
-            ckpt_fn(state)
-
-        if verbose:
-            jax.debug.print("\n".join([f"{k}: {v}" for k, v in metrics.items()])) #type:ignore
-
-        aux = metrics if return_trace else None
-
-        return state, aux
+        return state, (metrics, eval_metrics)
 
     nb_init_genotypes = N if nb_init_genotypes is None else nb_init_genotypes
 
-    def _train(key):
-        """main training loop"""
+    def init_fn(key)->TrainState:
+        """evaluate the initial genotypes and build the initial repertoire"""
         key_init, key_eval, key_train, key_int, key_rep = jr.split(key, 5)
         init_genotypes = jax.vmap(lambda key: eqx.filter(policy_fctry(key), eqx.is_array))(jr.split(key_init, nb_init_genotypes))
         intervention_prms = intervention_fn.init(key_int) if intervention_fn is not None else None
         B = centroids.shape[-1]
         outer_infos_init = {"intervention": intervention_prms, "parent_bd": jnp.zeros((nb_init_genotypes, B))}
         fitnesses, descriptors, task_extra_scores = batched_eval_fn(init_genotypes, jr.split(key_eval, nb_init_genotypes), outer_infos_init)
-        N, K, B = descriptors.shape
 
         init_repertoire = repertoire_cls.init(batch_of_genotypes=init_genotypes, 
                                               batch_of_fitnesses=fitnesses, 
@@ -157,12 +155,20 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
 
         assert isinstance(init_repertoire, repertoire_cls)
 
-        init_state = TrainState(repertoire=init_repertoire, steps=0, key=key_train, intervention_prms=intervention_prms) 
-        
-        results = jax.lax.scan(_train_step, init_state, jnp.arange(train_steps)) #type:ignore
+        state = TrainState(repertoire=init_repertoire, steps=jnp.zeros((), dtype=jnp.int32), #type:ignore
+                           key=key_train, intervention_prms=intervention_prms)
+        # Python scalars (e.g. repertoire.max_age) -> arrays, all with strong dtypes: same compiled
+        # train_chunk for fresh, continued and reloaded states
+        def _as_array(x):
+            x = jnp.asarray(x)
+            return x if jnp.issubdtype(x.dtype, jax.dtypes.prng_key) else jnp.asarray(x, dtype=x.dtype)
+        return jax.tree.map(_as_array, state)
 
-        return results
+    @eqx.filter_jit
+    def train_chunk(state: TrainState, n: int):
+        state, (metrics, eval_metrics) = jax.lax.scan(_train_step, state, None, length=n) #type:ignore
+        return state, metrics, eval_metrics
 
     # ---
 
-    return _train
+    return init_fn, train_chunk

@@ -5,11 +5,10 @@ __pycache__/
 *$py.class
 wandb/
 ckpts/
-configs/
 ntbks/
 data/
 plots/
-configs/dev.yml
+logs/
 
 # C extensions
 *.so

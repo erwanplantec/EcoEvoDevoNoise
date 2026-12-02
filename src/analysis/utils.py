@@ -5,7 +5,6 @@ import numpy as np
 import matplotlib.pyplot as plt
 import _pickle as pickle
 import os
-import wandb
 import shutil
 from tqdm import tqdm
 from scipy import stats
@@ -27,6 +26,7 @@ rmb = r"$r(\mathbf{m}_{\mathcal{B}})$"
 
 def load_run(run_path: str, samples: int=100_000, history_vars: list[str]|None=None, load_samples: bool=True, load_ckpts: bool=True, seed: int=0):
 
+    import wandb # only for old W&B runs: uv sync --extra legacy
     run = wandb.Api(timeout=60).run(run_path)
 
     group = run.group
@@ -80,6 +80,7 @@ def load_data(path):
     return data
 
 def load_group(group, project="ednn_stome"):
+    import wandb # only for old W&B runs: uv sync --extra legacy
     api = wandb.Api()
     runs = api.runs(f"erpl/{project}", filters={"group": group}, lazy=False)
     return runs

@@ -1,1 +1,0 @@
-species competition main driver of evolution

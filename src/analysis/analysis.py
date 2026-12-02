@@ -7,6 +7,8 @@ from scipy import stats
 
 import yaml
 
+from src.experiment import find_runs, load_run
+
 from .utils import to_numpy, compute_distribution
 
 from .species import make_species_analysis
@@ -29,11 +31,11 @@ DATA_DIR = Path("data")
 
 def _resolve_run(run_name: str) -> Path:
     """
-    Return the path to the unzipped run folder.
-    If only a zip exists, unzip it in-place and delete the zip.
+    Return the path to the folder of seeds: an experiment / combo folder (data/<xx>/<cfg>[/<combo>],
+    with or without the leading data/), or an old W&B group id. For old groups, if only a zip exists, unzip it in-place and delete the zip.
     Raises FileNotFoundError if neither is found.
     """
-    folder = DATA_DIR / run_name
+    folder = Path(run_name) if Path(run_name).exists() else DATA_DIR / run_name
     zip_path = DATA_DIR / f"{run_name}.zip"
 
     if folder.exists():
@@ -54,17 +56,21 @@ def _resolve_run(run_name: str) -> Path:
 
 def _load_cfg(run_folder: Path, run_name: str) -> dict:
     """
-    Load the experiment config from cfg.yml in the run folder.
-    If missing, recover it from wandb by finding a run whose group == run_name.
+    Load the experiment config: config.yaml of the first seed, or cfg.pkl for old W&B groups.
+    If both are missing, recover it from wandb by finding a run whose group == run_name.
     The recovered config is saved as cfg.yml for future use.
     """
+    new_runs = sorted(run_folder.glob("seed_*/config.yaml"))
+    if new_runs:
+        return load_run(new_runs[0].parent).config
+
     cfg_path = run_folder / "cfg.pkl"
 
     if cfg_path.exists():
         with open(cfg_path, "rb") as f:
             return pickle.load(f)
 
-    print(f"cfg.yml not found — querying wandb for group '{run_name}' …")
+    print(f"no config found — querying wandb for group '{run_name}' …")
     import wandb
     api = wandb.Api()
     runs = list(api.runs("erpl/ednn", filters={"group": run_name}, lazy=False))
@@ -84,11 +90,11 @@ def _load_cfg(run_folder: Path, run_name: str) -> dict:
 
 def _build_components(cfg: dict, k_evals: int=128):
     """Reinstantiate all experiment components from a config dict."""
-    from scripts.run_experiment import (
+    from src.experiment import (
         make_algo, make_policy, make_task,
         make_crossover_fn, make_pairing_fn, make_intervention_fn,
     )
-    from src.qd import METRICS, make_evaluation_fn
+    from src.qd import METRICS
 
     repertoire_cls, mutation_fn, centroids = make_algo(cfg)
     crossover_fn  = make_crossover_fn(cfg)
@@ -99,7 +105,6 @@ def _build_components(cfg: dict, k_evals: int=128):
     task          = make_task(cfg, policy)
     metrics_fn    = METRICS[cfg["repertoire"]["which"]]
     intervention_fn = make_intervention_fn(cfg)
-    evaluation_fn = make_evaluation_fn(cfg, task, mutation_fn, intervention_fn) #type:ignore
 
     from src.qd.mapelites import GenotypeInfos as _GenotypeInfos
     eval_fn = jax.jit(lambda g, k: task.eval(g, k, None))
@@ -129,7 +134,6 @@ def _build_components(cfg: dict, k_evals: int=128):
         task            = task,
         metrics_fn      = metrics_fn,
         intervention_fn = intervention_fn,
-        evaluation_fn   = evaluation_fn,
         centroids       = centroids,
         k_eval          = k_eval,
         k_mut_eval      = k_mut_eval,
@@ -182,6 +186,30 @@ def analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis,
     return metrics
 
 
+def _step(p: Path) -> int:
+    stem = p.stem
+    return int(stem.split("-")[1]) if "-" in stem else 0
+
+
+def _open_seed(seed_folder: Path):
+    """
+    Return (load_last, sample_steps, load_sample) for a seed folder: a new run (.eqx files) or a
+    seed of an old W&B group (pickles). load_last is None if there is no checkpoint.
+    """
+    if (seed_folder / "config.yaml").exists():
+        run = load_run(seed_folder)
+        return (run.load_checkpoint if run.checkpoints else None), run.samples, run.load_sample
+
+    def _load(path: Path):
+        with open(path, "rb") as f:
+            return pickle.load(f)
+
+    ckpts = list((seed_folder / "ckpts").glob("*.pkl"))
+    samples = {_step(p): p for p in (seed_folder / "samples").glob("*.pkl")}
+    load_last = (lambda: _load(max(ckpts, key=_step))) if ckpts else None
+    return load_last, sorted(samples), lambda step: _load(samples[step])
+
+
 def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, components: dict,
                  do_cf_analysis: bool, do_species_analysis: bool, do_samples_analysis: bool,
                  do_genetic_analysis: bool = False):
@@ -196,39 +224,24 @@ def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, compo
     else:
         metrics = dict()
 
-    # load the last ckpt (either "data.pkl" or "gen-x.pkl" with max x)
-    ckpt_dir = seed_folder / "ckpts"
-    pkl_files = sorted(ckpt_dir.glob("*.pkl"))
-    if not pkl_files:
-        print(f"  No checkpoints found in {ckpt_dir}, skipping.")
+    load_last, sample_steps, load_sample = _open_seed(seed_folder)
+    if load_last is None:
+        print(f"  No checkpoints found in {seed_folder}, skipping.")
         return
-
-    def _step(p: Path) -> int:
-        stem = p.stem
-        return int(stem.split("-")[1]) if "-" in stem else 0
-
-    last_pkl = max(pkl_files, key=_step)
-    print(f"  Loading checkpoint: {last_pkl.name}")
-    with open(last_pkl, "rb") as f:
-        ckpt = pickle.load(f)
-    repertoire = ckpt.repertoire
+    repertoire = load_last().repertoire
 
     metrics["last_ckpt"] = analyse_sample(repertoire, components, do_cf_analysis, do_species_analysis,
                                            existing=metrics.get("last_ckpt"))
 
     if do_samples_analysis or do_genetic_analysis:
-        samples_dir = seed_folder / "samples"
-        sample_files = sorted(samples_dir.glob("*.pkl"), key=_step)
-        if not sample_files:
-            print(f"  No sample files found in {samples_dir}, skipping.")
+        if not sample_steps:
+            print(f"  No sample files found in {seed_folder}, skipping.")
         else:
             if "samples" not in metrics:
                 metrics["samples"] = {}
             samples_genotypes = {}
-            for sample_pkl in sample_files:
-                step = _step(sample_pkl)
-                with open(sample_pkl, "rb") as f:
-                    sample_ckpt = pickle.load(f)
+            for step in sample_steps:
+                sample_ckpt = load_sample(step)
                 s_rep = sample_ckpt.repertoire
                 s_occupied = ~np.isinf(s_rep.fitnesses)
                 if do_samples_analysis:
@@ -247,6 +260,10 @@ def analyse_seed(seed: int, seed_folder: Path, plots_dir: Path, cfg: dict, compo
     print(f"  Metrics saved to {metrics_path}")
 
 
+def _seed_index(folder: Path) -> int:
+    return int(folder.name.removeprefix("seed_"))
+
+
 def main(run_name: str,
          do_cf_analysis: bool,
          do_species_analysis: bool,
@@ -254,6 +271,10 @@ def main(run_name: str,
          do_genetic_analysis: bool = False,
          seeds: list[int] | None = None):
     run_folder = _resolve_run(run_name)
+    if (run_folder / "sweep.yaml").exists():   # sweep: one analysis per combo
+        for combo in sorted({p.parent for p in find_runs(run_folder)}):
+            main(str(combo), do_cf_analysis, do_species_analysis, do_samples_analysis, do_genetic_analysis, seeds)
+        return
     print(f"Analysing run: {run_folder}")
 
     plots_dir = run_folder / "plots"
@@ -272,15 +293,15 @@ def main(run_name: str,
         print("Counterfactual components ready.")
 
     seed_folders = sorted(
-        [d for d in run_folder.iterdir() if d.is_dir() and d.name.isdigit()],
-        key=lambda d: int(d.name)
+        [d for d in run_folder.iterdir() if d.is_dir() and d.name.removeprefix("seed_").isdigit()],
+        key=_seed_index
     )
     if seeds is not None:
-        seed_folders = [d for d in seed_folders if int(d.name) in seeds]
-    print(f"Analysing {len(seed_folders)} seed(s): {[int(d.name) for d in seed_folders]}")
+        seed_folders = [d for d in seed_folders if _seed_index(d) in seeds]
+    print(f"Analysing {len(seed_folders)} seed(s): {[_seed_index(d) for d in seed_folders]}")
 
     for seed_folder in seed_folders:
-        seed = int(seed_folder.name)
+        seed = _seed_index(seed_folder)
         analyse_seed(seed, seed_folder, plots_dir, cfg, components,
                      do_cf_analysis=do_cf_analysis, do_species_analysis=do_species_analysis,
                      do_samples_analysis=do_samples_analysis, do_genetic_analysis=do_genetic_analysis)
@@ -289,7 +310,7 @@ def main(run_name: str,
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("run_name")
+    parser.add_argument("run_name", help="experiment or combo folder (e.g. data/<xx>/<cfg>), or old W&B group id")
     parser.add_argument("--cf",      action="store_true", help="Run counterfactual analysis")
     parser.add_argument("--species", action="store_true", help="Run species analysis")
     parser.add_argument("--samples", action="store_true", help="Run analysis on samples")

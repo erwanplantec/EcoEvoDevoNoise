@@ -1,328 +1,217 @@
-import copy
-from jax.flatten_util import ravel_pytree
-import wandb
-from wandb.util import generate_id
-import yaml
+"""Run (or resume) an experiment: one config = one experiment.
+
+    uv run python -m scripts.run_experiment configs/<xx>/<cfg>.yml [--seeds 0-4] [--combo I] [--set a.b=v ...]
+
+By default runs every sweep combo x every seed of the config (`seeds: "0-9"`, default "0"), one after
+the other. Finished runs are skipped and interrupted ones resume from their last checkpoint, so the
+same command also adds seeds / sweep values, or extends runs (higher `train_steps`).
+
+  --seeds "0-4" | "0,3"  seeds to run instead of those of the config
+  --combo I              only this sweep combo (see --list)
+  --task-id T            a single run (default: $SLURM_ARRAY_TASK_ID if set, unless --seeds or --combo
+                         is given): combo = T % n_combos, seed = T // n_combos
+  --set a.b=v ...        override config entries. Recorded in config.yaml; mostly for debugging, an
+                         actual change of protocol deserves its own config.
+  --list                 print the sweep combos and exit
+  --smoke                2 generations of every combo + checkpoint reload, in a temporary folder that is
+                         deleted afterwards. Never writes to data/.
+
+Output: data/<xx>/<cfg>/[<combo>/]seed_<N>/ (layout: src/log.py).
+"""
+import argparse, math, os, sys, tempfile, time
+from pathlib import Path
+from typing import Any
+
+import matplotlib
+matplotlib.use("Agg")
 import jax
-import jax.numpy as jnp
 import jax.random as jr
-import equinox as eqx
 import matplotlib.pyplot as plt
 import numpy as np
-import os
-import datetime
-from functools import partial
-import pandas as pd
-import shutil
-import os
-import _pickle as pickle
+import yaml
 
-from src.qd import REPERTOIRES, MUTATIONS, CROSSOVERS, PAIRINGS, METRICS, compute_cvt_centroids, make_evaluation_fn
-from src.intervention import INTERVENTIONS, Intervention
-from src.qd.train import make_train_fn
-from src.policy import POLICIES
-from src.tasks import Task, TASKS
-from src.log import WandbLogger
+from src.experiment import (RESOLVED_KEYS, apply_overrides, build, check_config, data_dir, load_config,
+                            section)
+from src.log import ExperimentManager, load_tree, saved_gens, unwrap_keys
 from src.plot import plot_repertoire
-from src.ckpt import ckpt_fn
+from src.sweep import expand, task_to_combo_seed
 
-def get_kwargs(cfg: dict)->dict:
-    return {k:v for k, v in cfg.items() if k!="which"}
+SMOKE_OVERRIDES = {"train_steps": 2, "logging": {"every": 1, "chunk_size": 1}, "checkpoints": {"every": 1}}
 
-def make_algo(cfg: dict):
-    
-    repertoire_cls = REPERTOIRES.get(cfg["repertoire"]["which"], None); assert repertoire_cls is not None
-    
-    mutation_cls = MUTATIONS.get(cfg["mutation"]["which"]); assert mutation_cls is not None
-    mutation_fn = mutation_cls(**get_kwargs(cfg["mutation"]))
 
-    centroids = compute_cvt_centroids(2, 10_000, cfg.get("nb_centroids", 1024), 0.0, 1.0, key=jr.key(0))
+def parse_seeds(spec: Any) -> list[int]:
+    """"0-4", "0,3,7-9", 3 or [0, 1] -> sorted list of seeds."""
+    if isinstance(spec, list):
+        return sorted(set(int(s) for s in spec))
+    seeds = set()
+    for part in str(spec).split(","):
+        a, _, b = part.partition("-")
+        seeds.update(range(int(a), int(b or a) + 1))
+    return sorted(seeds)
 
-    return repertoire_cls, mutation_fn, centroids
 
-def make_policy(cfg: dict, has_evolvable_mutation_rate: bool=False):
-    
-    _policy_cls = POLICIES.get(cfg["policy"]["which"], None); assert _policy_cls is not None
-    if has_evolvable_mutation_rate:
-        class policy_cls(_policy_cls):
-            sigma_mut: jax.Array
-            def __init__(self, *args, **kwargs):
-                super().__init__(*args, **kwargs)
-                self.sigma_mut = jnp.asarray(cfg["mutation"]["sigma_mut"])
+def write_sweep_index(exp_dir: Path, combos):
+    """<experiment>/sweep.yaml: list of combos (atomic: parallel jobs all write it)."""
+    exp_dir.mkdir(parents=True, exist_ok=True)
+    tmp = exp_dir / f".sweep.yaml.{os.getpid()}"
+    tmp.write_text(yaml.safe_dump([{"index": i, "name": n, "params": p} for i, (n, _, p) in enumerate(combos)],
+                                  sort_keys=False))
+    tmp.replace(exp_dir / "sweep.yaml")
+
+
+def check_resume(run_dir: Path, config: dict):
+    """An existing run only continues with the same config (`train_steps` may be changed)."""
+    saved = load_config(run_dir / "config.yaml")
+    ignored = {"train_steps", "slurm"}
+    changed = sorted(k for k in (set(saved) | set(config)) - ignored if saved.get(k) != config.get(k))
+    if changed:
+        sys.exit(f"Config of the existing run {run_dir} differs from the current one ({', '.join(changed)}).\n"
+                 "Use a new config for a new experiment, or delete the run folder.")
+
+
+def save_figure(run_dir: Path, repertoire):
+    fig, ax = plt.subplots()
+    plot_repertoire(repertoire, ax=ax)
+    fig.savefig(run_dir / "repertoire_fitness.png", dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def run_one(config: dict, run_dir: Path, smoke: bool = False):
+    """Run (or resume) one seed of one combo."""
+    if (run_dir / "config.yaml").exists():
+        check_resume(run_dir, config)
+    train_steps = config["train_steps"]
+    done = saved_gens(run_dir / "ckpts")
+    if done and done[-1] >= train_steps:
+        print(f"[run] {run_dir}: already done ({done[-1]} generations)")
+        return
+
+    logging, ckpts, samples, evaluation = (section(config, s) for s in
+                                           ("logging", "checkpoints", "samples", "evaluation"))
+    # Chunk length: the largest divisor of all the saving periods that is <= chunk_size, so that every
+    # save falls on a chunk boundary and train_chunk is compiled for (almost always) one length.
+    period = math.gcd(ckpts["every"], samples["every"] if samples else 0)
+    chunk = max(d for d in range(1, min(period, logging["chunk_size"]) + 1) if period % d == 0)
+
+    print(f"[run] {run_dir} | devices: {jax.devices()} | {'resuming' if done else 'new run'}")
+    exp = build(config)
+    with ExperimentManager(run_dir, config, keep_last=ckpts["keep_last"], record_git=not smoke) as mgr:
+        if done:
+            step = done[-1]
+            state = load_tree(mgr.ckpt_dir / f"gen-{step}.eqx", exp.state_like)
+            mgr.truncate(step)
+            print(f"[run] resumed from generation {step}")
+        else:
+            step = 0
+            mgr.truncate(-1)   # started before, but stopped before the first checkpoint
+            state = exp.init_fn(jr.key(config["seed"]))
+            if samples:
+                mgr.save_sample(0, exp.sample_fn(state))
+
+        t0, last_print, start = time.time(), 0.0, step
+        while step < train_steps:
+            n = min(chunk - step % chunk, train_steps - step)
+            state, metrics, eval_metrics = exp.train_chunk(state, n)
+            metrics, eval_metrics = jax.device_get((metrics, eval_metrics))
+            steps, rows = [], []
+            for i in range(n):
+                g = step + i + 1
+                evaluated = evaluation is not None and g % evaluation["every"] == 0
+                if g % logging["every"] == 0 or evaluated or g == train_steps:
+                    steps.append(g)
+                    rows.append({k: v[i] for k, v in {**metrics, **(eval_metrics if evaluated else {})}.items()})
+            mgr.log(steps, rows)
+            step += n
+
+            if samples and step % samples["every"] == 0:
+                mgr.save_sample(step, exp.sample_fn(state))
+            if step % ckpts["every"] == 0 or step == train_steps:
+                mgr.save_checkpoint(step, state)
+            if time.time() - last_print > 10 or step == train_steps:
+                last_print = time.time()
+                summary = " | ".join(f"{k} {float(metrics[k][-1]):.4g}" for k in
+                                     ("coverage", "qd_score", "best_fitness") if k in metrics)
+                print(f"gen {step:>7d}/{train_steps} | {summary} | {(step - start) / (last_print - t0):.2f} gen/s",
+                      flush=True)
+
+        if smoke:   # checkpoint and sample round trip
+            same = lambda a, b: jax.tree.all(jax.tree.map(lambda x, y: np.array_equal(x, y, equal_nan=x.dtype.kind == "f"),
+                                                          *(jax.device_get(unwrap_keys(t)) for t in (a, b))))
+            if not same(load_tree(mgr.ckpt_dir / f"gen-{step}.eqx", exp.state_like), state):
+                raise RuntimeError("Smoke test: the reloaded checkpoint differs from the state.")
+            if samples and not same(load_tree(mgr.samples_dir / f"gen-{step}.eqx", exp.sample_like), exp.sample_fn(state)):
+                raise RuntimeError("Smoke test: the reloaded sample differs.")
+        save_figure(mgr.dir, jax.device_get(state.repertoire))
+    print("[run] done")
+
+
+def smoke_test(combos):
+    with tempfile.TemporaryDirectory(prefix="ednn-smoke-") as tmp:
+        for i, (name, config, _) in enumerate(combos):
+            print(f"[smoke] combo {i + 1}/{len(combos)}: {name or '(no sweep)'}")
+            config.update({**SMOKE_OVERRIDES, "seed": 0})
+            for s in ("samples", "evaluation"):
+                if config.get(s):
+                    config[s] = {**config[s], "every": 1}
+            run_one(config, Path(tmp) / f"combo_{i}", smoke=True)
+    print(f"[smoke] PASSED ({len(combos)} combo(s))")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("config", type=Path)
+    p.add_argument("--seeds", default=None)
+    p.add_argument("--combo", type=int, default=None)
+    p.add_argument("--task-id", type=int, default=None)
+    p.add_argument("--set", dest="overrides", nargs="*", default=[], metavar="KEY=VALUE")
+    p.add_argument("--list", action="store_true")
+    p.add_argument("--smoke", action="store_true")
+    args = p.parse_args()
+
+    base = apply_overrides(load_config(args.config), args.overrides)
+    if set(base) & RESOLVED_KEYS:
+        p.error(f"{sorted(set(base) & RESOLVED_KEYS)} are set by the runner; use `seeds` / `sweep_on` in the config.")
+    seeds = parse_seeds(base.pop("seeds", 0) if args.seeds is None else args.seeds)
+    base.pop("seeds", None)
+    combos = expand(base)
+    for _, config, _ in combos:
+        check_config(config)
+    n = len(combos)
+
+    if args.list:
+        for i, (name, _, params) in enumerate(combos):
+            print(f"combo {i}: {name or '(no sweep)'}  {params}")
+        print(f"{n} combo(s) x {len(seeds)} seed(s) = {n * len(seeds)} run(s); task id = seed * {n} + combo")
+        return
+    if args.smoke:
+        return smoke_test(combos)
+
+    if args.combo is not None and not 0 <= args.combo < n:
+        p.error(f"--combo {args.combo} out of range [0, {n}).")
+    explicit = args.seeds is not None or args.combo is not None
+    if args.task_id is not None and explicit:
+        p.error("--task-id cannot be combined with --seeds / --combo.")
+    task_id = args.task_id
+    if task_id is None and not explicit and "SLURM_ARRAY_TASK_ID" in os.environ:
+        task_id = int(os.environ["SLURM_ARRAY_TASK_ID"])
+    if task_id is not None:
+        todo = [task_to_combo_seed(task_id, n)]
     else:
-        policy_cls = _policy_cls
-    policy = policy_cls(**get_kwargs(cfg["policy"]), key=jr.key(0))
-    policy_fctry = lambda key: eqx.filter(policy_cls(**get_kwargs(cfg["policy"]), key=key), eqx.is_array)
+        todo = [(c, s) for s in seeds for c in (range(n) if args.combo is None else [args.combo])]
 
-    prms, _ = ravel_pytree(eqx.filter(policy, eqx.is_array))
-    print(f"Number of policy parameters: {len(prms)}")
-
-    return policy, policy_fctry
-
-def make_task(cfg, policy)->Task:
-    task_cls = TASKS.get(cfg["task"]["which"]); assert task_cls is not None
-    _, sttcs = eqx.partition(policy, eqx.is_array)
-    prms_to_policy = lambda prms: eqx.combine(prms, sttcs)
-    task = task_cls(prms_to_policy, **get_kwargs(cfg["task"]))
-    return task
-
-
-def make_crossover_fn(cfg):
-    crossover_cfg = cfg.get("crossover", None)
-    if crossover_cfg is None:
-        return None
-    cls = CROSSOVERS.get(crossover_cfg["which"])
-    assert cls is not None, f"Unknown crossover: {crossover_cfg['which']}"
-    return cls(**get_kwargs(crossover_cfg))
+    exp_dir = data_dir(args.config)
+    if combos[0][0] is not None:
+        write_sweep_index(exp_dir, combos)
+    for combo, seed in todo:
+        name, config, params = combos[combo]
+        config = {**config, "seed": seed}
+        if name is not None:
+            config["sweep"] = {"name": name, "params": params}
+        if "SLURM_JOB_ID" in os.environ:
+            config["slurm"] = {k: os.environ.get(f"SLURM_{k.upper()}") for k in
+                               ("job_id", "array_job_id", "array_task_id", "job_nodelist")}
+        run_one(config, (exp_dir / name if name else exp_dir) / f"seed_{seed}")
 
 
-def make_pairing_fn(cfg):
-    pairing_cfg = cfg.get("pairing", None)
-    if pairing_cfg is None:
-        return None
-    cls = PAIRINGS.get(pairing_cfg["which"])
-    assert cls is not None, f"Unknown pairing strategy: {pairing_cfg['which']}"
-    return cls(**get_kwargs(pairing_cfg))
-
-
-def make_intervention_fn(cfg)->Intervention|None:
-    intervention_cfg = cfg.get("intervention", None)
-    if intervention_cfg is None:
-        return None
-    cls = INTERVENTIONS[intervention_cfg["which"]]
-    intervention_fn = cls(**get_kwargs(intervention_cfg))
-    return intervention_fn
-
-
-def load_cfg(filename):
-    cfg_filename = f"configs/{filename}.yml"
-    with open(cfg_filename, "r") as f:
-        cfg = yaml.safe_load(f)
-    return cfg
-    
-
-def run(cfg: dict, 
-        random_seed: int=0,
-        nb_seeds: int=1,
-        log: bool|int=False,
-        project: str="ednn",
-        eval_freq: int=1,
-        full_ckpt_freq: int=-1,
-        keep_ckpts: bool=False,
-        sampling_freq: int=-1,
-        sampling_size: int=16,
-        log_sample: bool=False):
-
-
-    # 1. define repertoire and mutation function
-    repertoire_cls, mutation_fn, centroids = make_algo(cfg)
-    crossover_fn = make_crossover_fn(cfg)
-    pairing_fn = make_pairing_fn(cfg)
-
-    # 2. define policy
-    policy, policy_fctry = make_policy(cfg, has_evolvable_mutation_rate=cfg["mutation"]["which"]=="evolvable")
-
-    # 3, make task
-    task = make_task(cfg, policy)
-
-    metrics_fn = METRICS[cfg["repertoire"]["which"]]
-
-    intervention_fn = make_intervention_fn(cfg)
-
-    evaluation_fn = make_evaluation_fn(cfg, task, mutation_fn, intervention_fn) #type:ignore
-
-    if log:
-        logger = WandbLogger(evaluation_fn, project, evaluation_frequency=eval_freq)
-        group = generate_id() 
-    else: 
-        logger = None
-        group = None
-
-    KEY = jr.key(random_seed)
-    keys = jr.split(KEY, nb_seeds)
-    
-    # setup ckpting
-    do_full_ckpt = True
-    do_sampling = sampling_freq > 0
-    ckpting = do_full_ckpt or do_sampling
-    
-    if log:
-        assert group is not None
-        subfolder = group
-    else:
-        subfolder = datetime.datetime.now().strftime('%d_%m_%y-%H_%M_%S')
-    
-    group_data_folder = f"data/{subfolder}"
-
-    for r in range(nb_seeds):
-        print("saving to ", group_data_folder)
-        full_ckpt_folder = f"{group_data_folder}/{r}/ckpts"
-        samples_ckpt_folder = f"{group_data_folder}/{r}/samples"
-        os.makedirs(full_ckpt_folder, exist_ok=True)
-        os.makedirs(samples_ckpt_folder, exist_ok=True)
-        full_ckpt_fn = partial(ckpt_fn, 
-                               folder=full_ckpt_folder,
-                               frequency=full_ckpt_freq,
-                               keep_previous=keep_ckpts,
-                               steps=cfg["train_steps"],
-                               log_sample=False)
-        if do_sampling:
-            sample_fn = partial(ckpt_fn,
-                                folder=samples_ckpt_folder,
-                                frequency=sampling_freq,
-                                steps=cfg["train_steps"],
-                                clbk_fn= lambda state: state.replace(repertoire=state.repertoire.select(state.key, sampling_size)),
-                                log_sample=log_sample,
-                                keep_previous=True)
-        def _ckpt_fn(state):
-            full_ckpt_fn(state)
-            if do_sampling:
-                sample_fn(state)
-
-        train_fn = make_train_fn(repertoire_cls,
-                                 mutation_fn,
-                                 task,
-                                 policy_fctry,
-                                 centroids=centroids,
-                                 N=cfg["N"],
-                                 K=cfg["K"],
-                                 nb_init_genotypes=cfg.get("nb_init_genotypes", cfg["N"]),
-                                 crossover_fn=crossover_fn,
-                                 pairing_fn=pairing_fn,
-                                 metrics_fn=metrics_fn,
-                                 intervention_fn=intervention_fn,
-                                 logger=logger,
-                                 train_steps=cfg["train_steps"],
-                                 return_trace=False,
-                                 repertoire_kwargs=get_kwargs(cfg["repertoire"]),
-                                 ckpt_fn=_ckpt_fn if ckpting else None)
-        
-        key = keys[r]
-        
-        if log:
-            assert logger is not None
-            logger.init(cfg, group=group)
-
-        final_state, _ = jax.block_until_ready(train_fn(key))
-
-        if log:
-            fig, ax = plt.subplots()
-            plot_repertoire(final_state.repertoire, ax=ax)
-            wandb.log({"repertoire_fitness": wandb.Image(fig)})
-
-            if hasattr(final_state.repertoire, "spe_scores"):
-                fig, ax = plt.subplots()
-                plot_repertoire(final_state.repertoire, ax=ax, color_attr="spe_scores")
-                wandb.log({"repertoire_spe": wandb.Image(fig)})
-
-            assert logger is not None
-            
-            logger.finish()
-
-            try:
-                os.system("uv run python -m wandb sync --clean-force --clean-old-hours 0")
-            except:
-                pass
-
-    with open(f"{group_data_folder}/cfg.pkl", "wb") as file:
-        pickle.dump(cfg, file)
-        
-    shutil.make_archive(group_data_folder, "zip", "data", f"{group_data_folder.split("/")[-1]}")
-    shutil.rmtree(group_data_folder)
-
-
-def main(cfg: dict, 
-         random_seed: int=0,
-         nb_seeds: int=1,
-         log: bool|int=False,
-         project: str="ednn",
-         full_ckpt_freq: int=-1,
-         keep_ckpts: bool=False,
-         sampling_freq: int=-1,
-         sampling_size: int=16,
-         eval_freq: int=1,
-         log_sample: bool=False):
-    
-    iterates_on = cfg.get("iterates_on", None)
-    np.random.seed(random_seed)
-
-    if iterates_on is None:
-        run(cfg=cfg, 
-            random_seed=random_seed, 
-            nb_seeds=nb_seeds, 
-            log=log, 
-            project=project, 
-            full_ckpt_freq=full_ckpt_freq,
-            keep_ckpts=keep_ckpts,
-            sampling_freq=sampling_freq, 
-            sampling_size=sampling_size,
-            eval_freq=eval_freq,
-            log_sample=log_sample)
-
-    elif isinstance(iterates_on, str):
-        cfg_path = iterates_on.split(".")
-        values = cfg[cfg_path[0]]
-        for step in cfg_path[1:]:
-            values = values[step]
-
-        if isinstance(values, str) and values.startswith("range"):
-            start, stop, steps = values.replace("range", "").strip("()").split(",")
-            values = np.linspace(float(start), float(stop), int(steps))
-
-        elif isinstance(values, str) and values.startswith("random"):
-            minval, maxval, samples = values.replace("random", "").strip("()").split(",")
-            minval, maxval, samples = float(minval), float(maxval), int(samples)
-            values = np.random.rand(samples) * (maxval-minval) + minval
-
-        for value in values:
-            _cfg = copy.deepcopy(cfg)
-            parent = _cfg
-            for step in cfg_path[:-1]:
-                parent = parent[step]
-            parent[cfg_path[-1]] = value
-            run(cfg=_cfg,
-                random_seed=random_seed, 
-                nb_seeds=nb_seeds, 
-                log=log, 
-                project=project, 
-                full_ckpt_freq=full_ckpt_freq, 
-                keep_ckpts=keep_ckpts,
-                sampling_freq=sampling_freq, 
-                sampling_size=sampling_size,
-                eval_freq=eval_freq,
-                log_sample=log_sample)
-
-    elif isinstance(iterates_on, list): #do grid exploration
-        
-        raise NotImplementedError("grid exploration not implemented")
-
-
-if __name__ == '__main__':
-    import argparse
-
-    parser = argparse.ArgumentParser()
-    parser.add_argument("cfg_file")
-    parser.add_argument("-l", "--log", default=1, type=int)
-    parser.add_argument("-p", "--project", default="ednn", type=str)
-    parser.add_argument("-n", "--name", default="", type=str)
-    parser.add_argument("-r", "--reps", default=1, type=int)
-    parser.add_argument("-s", "--seed", default=0, type=int)
-    parser.add_argument("-fcf", "--full_ckpt_frequency", type=int, default=500)
-    parser.add_argument("-kac", "--keep_ckpts", action="store_true")
-    parser.add_argument("-sf", "--sample_frequency", type=int, default=-1)
-    parser.add_argument("-ss", "--sample_size", type=int, default=16)
-    parser.add_argument("-ls", "--log_sample", action="store_true")
-    parser.add_argument("-ef", "--eval_frequency", type=int, default=1)
-
-    args = parser.parse_args()	
-    cfg = load_cfg(args.cfg_file)
-    main(cfg=cfg, 
-         random_seed=args.seed, 
-         nb_seeds=args.reps, 
-         log=bool(args.log), 
-         project=args.project,
-         full_ckpt_freq=args.full_ckpt_frequency,
-         keep_ckpts=args.keep_ckpts,
-         sampling_freq=args.sample_frequency,
-         sampling_size=args.sample_size,
-         eval_freq=args.eval_frequency)
+if __name__ == "__main__":
+    main()

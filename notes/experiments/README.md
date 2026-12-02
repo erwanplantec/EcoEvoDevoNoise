@@ -1,0 +1,22 @@
+# Experiment notes
+
+One experiment = one config = one note, at mirrored paths:
+
+| | |
+|---|---|
+| config | `configs/<xx>/<cfg>.yml` |
+| note | `notes/experiments/<xx>/<cfg>.md` (start from `TEMPLATE.md`) |
+| data | `data/<xx>/<cfg>/[<combo>/]seed_<N>/` |
+
+1. **Before running:** write the objective, research question / hypotheses, and protocol (setup
+   relative to the parent experiment, what is swept, why each choice). Status `planned`.
+2. **On launch:** add the commit, job id (if any) and seeds. Status `running`.
+3. **When the results are in:** fill Results (metrics per condition across seeds) and Discussion
+   (answer the question, check the hypotheses, caveats), then Next steps. Status `done`.
+
+Ideas not yet designed get a short note with status `todo` (objective, question, open choices).
+
+## Index
+
+| Experiment | Status | Question | Outcome |
+|---|---|---|---|

@@ -23,7 +23,7 @@ def build_cf_components(
             "k_mut_evals" : list of n_values batched mut evals (one per sigma_mut)
     """
     import equinox as eqx
-    from scripts.run_experiment import make_task
+    from src.experiment import make_task
 
     cfg         = components["cfg"]
     policy      = components["policy"]

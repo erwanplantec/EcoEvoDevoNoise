@@ -13,71 +13,54 @@ Research codebase for studying Quality-Diverse (QD) evolutionary algorithms with
 uv sync
 ```
 
-**Run an experiment:**
+**Run an experiment** (one config = one experiment: every sweep combo × every seed of the config):
 ```bash
-uv run python -m scripts.run_experiment <config_name> [options]
+uv run python -m scripts.run_experiment configs/<xx>/<cfg>.yml
 ```
-Config names are filenames in `configs/` without the `.yml` extension.
+- `--seeds 0-4` / `--combo I` — restrict to some seeds / one sweep combo; `--list` shows the combos
+- `--task-id T` (or `$SLURM_ARRAY_TASK_ID`) — a single run: `combo = T % n_combos`, `seed = T // n_combos`
+- `--set a.b=v ...` — override config entries (debugging; a change of protocol deserves its own config)
+- `--smoke` — 2 generations of every combo + checkpoint reload in a temp folder; run it before launching
 
-Key flags:
-- `-l / --log` — enable W&B logging (default: 1)
-- `-p / --project` — W&B project name (default: `ednn`)
-- `-n / --name` — W&B run name
-- `-r / --reps` — number of random seeds to run
-- `-s / --seed` — base random seed
-- `-fcf / --full_ckpt_frequency` — checkpoint every N steps (default: 500, -1 = off)
-- `-kac / --keep_ckpts` — keep all checkpoints instead of overwriting
-- `-sf / --sample_frequency` — save sampled repertoire every N steps (-1 = off)
-- `-ss / --sample_size` — number of genotypes in sampled repertoire (default: 16)
-- `-ls / --log_sample` — log sampled checkpoints to W&B
-- `-ef / --eval_frequency` — evaluation frequency (default: 1)
+Finished runs are skipped and interrupted ones resume from their last checkpoint. Re-run the same command to add seeds or sweep values, or to extend runs (higher `train_steps`). Any other config change on an existing run is refused.
 
-**Quick dev run (uses `configs/dev.yml`):**
+**Dev run on CPU** (`configs/dev.yml`, a few seconds per run, writes to `data/dev/`):
 ```bash
-uv run python -m scripts.run_experiment dev --log=0 -r=1
+JAX_PLATFORMS=cpu uv run python -m scripts.run_experiment configs/dev.yml
 ```
 
-**Dev test with CPU (fast, no GPU needed):**
+**Post-hoc analysis** (needs `uv sync --extra plotting`, for IPython):
 ```bash
-JAX_PLATFORMS=cpu uv run -m scripts.run_experiment dev --log=1 -r=1 -ef=2 --project=ednn_dev -sf=1
+uv run python -m src.analysis.analysis data/<xx>/<cfg>[/<combo>] [--cf] [--species] [--samples] [--genetic] [--seeds SEED ...]
 ```
-
-**Post-hoc analysis:**
-```bash
-uv run python -m src.analysis.analysis <group_id> [--cf] [--species] [--samples] [--genetic] [--seeds SEED ...]
-```
-Analysis flags:
 - `--cf` — counterfactual analysis (slow)
 - `--species` — species-level trajectory analysis
-- `--samples` — analyse all intermediate sample checkpoints, not just the last one
+- `--samples` — analyse all sample checkpoints, not just the last full one
 - `--genetic` — genetic PCA diversity analysis across samples
-- `--seeds` — restrict to specific seed indices
 
-Results are cached in `data/<group_id>/<seed>/metrics.pkl`; re-running skips already-computed sub-analyses.
+Results are cached in `<run>/metrics.pkl` (not to be confused with `metrics.jsonl`, the training log); re-running skips already-computed sub-analyses. A sweep folder is analysed combo by combo. Old W&B group ids also work (pickled data in `data/<group_id>/`).
 
-**Compare metrics across runs:**
+**Compare metrics across experiments / combos:**
 ```bash
-uv run python -m scripts.compare <group1> <group2> ... [--metrics METRIC ...] [--fig_dir PATH]
+uv run python -m scripts.compare data/<xx>/<cfg> [...] [--metrics METRIC ...] [--out_dir PATH]
 ```
 
-**Add more seeds to an existing experiment:**
-```bash
-uv run python -m scripts.continue_experiment <group_name> [options]
-```
-Loads `data/<group_name>/cfg.pkl`, detects the highest existing seed folder, and launches new seeds from the next index. Accepts the same flags as `run_experiment` (`-r`, `-s`, `-l`, etc.). Auto-unzips and re-zips the group folder.
+## Experiment notes
+
+`notes/experiments/`: one note per experiment at the path of its config (`configs/<xx>/<cfg>.yml` → `notes/experiments/<xx>/<cfg>.md`), from `TEMPLATE.md`; index table in `README.md`. Write objective, hypotheses and protocol when creating the config; add commit / job id / seeds on launch; fill Results and Discussion when the runs are done, and update the index.
 
 ## Architecture
 
 ### Execution Flow
 
-`scripts/run_experiment.py` loads a YAML config and wires up four components:
+`scripts/run_experiment.py` expands the sweep and runs the generation loop; `src/experiment.py` (`build`) wires up the components from a resolved config:
 
 1. **Algorithm** (`src/qd/`) — repertoire class + mutation function + CVT centroids
 2. **Policy** (`src/policy/`) — neural network whose *array parameters* are evolved
 3. **Task** (`src/tasks/`) — evaluates a policy, returns fitness + behavior descriptor
 4. **Intervention** (`src/intervention/`, optional) — modifies the repertoire mid-run (e.g., extinction events)
 
-The training loop is built by `src/qd/train.make_train_fn` and runs via `jax.lax.scan` (fully JIT-compiled). Results are saved to `data/<run_id>/` and zipped after completion.
+`src/qd/train.make_train_fn` returns `(init_fn, train_chunk)`; `train_chunk(state, n)` runs n generations in one jitted `lax.scan`. Logging, samples and checkpoints are written in Python between chunks (no host callbacks). All randomness comes from `state.key`, so results do not depend on the chunking and resumes are exact.
 
 ### Registry Pattern
 
@@ -85,7 +68,7 @@ All swappable components use string-keyed registries in their `__init__.py`. The
 
 | Registry | Keys |
 |---|---|
-| `REPERTOIRES` | `me`, `spe_me`, `greedy_me`, `deep_me`, `renew_me`, `stochastic_me`, `stochastic_spe`, `implicit_me`, `spe_mome`, `ga`, `me_prox`, `fitness_me` |
+| `REPERTOIRES` | `me`, `greedy_me`, `implicit_me`, `ga`, `fitness_me` |
 | `MUTATIONS` | `continuous`, `evolvable`, `annealed` |
 | `CROSSOVERS` | `uniform`, `arithmetic`, `single_point` |
 | `PAIRINGS` | `random`, `local`, `nearest`, `radius`, `genetic` |
@@ -101,13 +84,13 @@ Policies are Equinox modules. Only the *array leaves* (parameters) are evolved; 
 
 ### Training Loop Internals (`src/qd/train.py`)
 
-`make_train_fn` returns a compiled `_train(key)` function. The inner `_train_step` is `eqx.filter_jit`-compiled and scanned over `train_steps` iterations. Each step:
+Each generation (`_train_step`):
 1. Samples `N` parents from the repertoire
 2. Optionally applies crossover with a paired partner pool
 3. Applies mutation (vmapped over N)
 4. Evaluates offspring with the task (vmapped over N; if K>0, each genotype gets K stochastic evals)
 5. Calls `repertoire.add(...)` which resolves niche conflicts and updates `NicheInfos`/`GenotypeInfos`
-6. Optionally applies an intervention, logs metrics, and checkpoints
+6. Optionally applies an intervention, computes the metrics and, every `evaluation.every` generations, the evaluation metrics
 
 `TrainState` (a `flax.struct.PyTreeNode`) carries `repertoire`, `steps`, `key`, and `intervention_prms`.
 
@@ -129,15 +112,30 @@ task:
   # ...task-specific kwargs
 
 repertoire:
-  which: "spe_me"
+  which: "greedy_me"
   # ...repertoire-specific kwargs
 
 mutation:
   which: "annealed"
   # ...mutation-specific kwargs
 
-evaluation:             # controls W&B developmental/mutational distribution metrics
-  sample_size: 32       # genotypes sampled per eval step (0 or absent = skip eval)
+seeds: "0-9"            # seeds to run (default "0")
+
+logging:                # metrics.jsonl
+  every: 1              # generations between rows
+  chunk_size: 100       # max generations per jitted call
+
+checkpoints:            # full TrainState (also always saved at the end)
+  every: 500
+  keep_last: 1          # null = keep all
+
+samples:                # small sampled repertoires, all kept (absent = off)
+  every: 100            # generations between samples (gen 0 is saved too)
+  size: 16              # individuals, drawn by repertoire.select
+
+evaluation:             # developmental/mutational distribution metrics (~220 columns)
+  every: 100            # default 1
+  sample_size: 32       # genotypes sampled per evaluation (0 or absent = skip)
   K: 64                 # evals per sampled genotype for distribution estimation
 
 crossover:              # optional
@@ -152,21 +150,36 @@ intervention:           # optional
   which: "warmup_viability"
   # ...
 
-iterates_on: "mutation.sigma_zero"  # optional: sweep over this config key
+sweep_on:               # optional: mirrors the config; grid product of all the leaves
+  mutation:
+    sigma_zero: [0.05, 0.1]
+  policy:
+    sigma: range(0.0, 0.1, 3)     # linspace(start, stop, n); also random(min, max, n)
+# sweep_exclude: [{mutation: {sigma_zero: 0.05}, policy: {sigma: 0.0}}]   # drop combos
 ```
 
-When `iterates_on` is set, the runner sweeps over the list/range at that config path, launching a separate `run()` for each value. `range(start,stop,steps)` and `random(min,max,samples)` string expressions are supported.
+Any entry can be swept (`src/sweep.py`). Unknown top-level keys, and unknown keys in `logging` / `checkpoints` / `samples` / `evaluation`, are errors.
 
-### Checkpointing
+### Logging and data
 
-`src/ckpt.py` handles serialization of repertoire states. Per-run data lands in `data/<group_id>/<seed>/`:
-- `ckpts/` — full repertoire checkpoints (overwritten each step unless `-kac`)
-- `samples/` — small sampled repertoires (size controlled by `-ss`, all kept)
-- `metrics.pkl` — cached analysis results written by `src/analysis/analysis.py`
+`src/log.py` (`ExperimentManager`): plain files only, no external service. `configs/<xx>/<cfg>.yml` writes to `data/<xx>/<cfg>/[<combo>/]seed_<N>/`:
+- `config.yaml` (resolved config), `git.yaml` + `git.diff` (code provenance)
+- `metrics.jsonl` — one row per logged generation
+- `ckpts/gen-<G>.eqx`, `samples/gen-<G>.eqx` — `step` / G = generations done, 0 = initial repertoire
+- `repertoire_fitness.png` — final repertoire
 
-After all seeds complete, the config is saved to `data/<group_id>/cfg.pkl`, the entire folder is zipped to `data/<group_id>.zip`, and the unzipped version is deleted. The analysis script auto-unzips on demand.
+Sweeps also write `data/<xx>/<cfg>/sweep.yaml`. Checkpoints hold only arrays (Equinox serialisation): the structure is rebuilt from `config.yaml`, so changing constructor defaults changes how old runs are rebuilt. Read runs with:
+```python
+from src.experiment import load_run, find_runs
+run = load_run("data/<xx>/<cfg>/seed_0")
+run.metrics                        # DataFrame
+run.samples, run.load_sample(100)  # generations available, TrainState with numpy leaves
+run.load_checkpoint()              # last full TrainState
+```
 
-When W&B logging is enabled, `group_id` is a W&B-generated run ID; otherwise it is a timestamp. The W&B project used for analysis recovery is `erpl/ednn`.
+CVT centroids (qdax k-means) are not bit-reproducible across processes (~1e-7); each run's own centroids are in its checkpoints.
+
+Old W&B runs (`data/<group_id>/`, pickles) are still readable by the analysis code and notebooks (if their repertoire class still exists); the W&B API needs `uv sync --extra legacy`.
 
 ### Analysis (`src/analysis/`)
 
@@ -180,7 +193,7 @@ Entry point is `src/analysis/analysis.py`. It reconstructs all experiment compon
 
 ### JAX Constraints
 
-The training loop is fully JIT-compiled via `jax.lax.scan`. This means:
+Generations are JIT-compiled via `jax.lax.scan`. This means:
 - Python control flow inside `_train_step` is traced once at compile time — use `jax.lax.cond`/`jax.lax.switch` for data-dependent branching
 - `print` inside JIT won't execute at runtime; use `jax.debug.print` instead
 - Shape changes between steps are not allowed

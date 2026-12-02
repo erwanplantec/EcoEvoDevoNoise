@@ -1,16 +1,17 @@
 """
-compare.py — Compare metrics across multiple run groups.
+compare.py — Compare metrics across experiments / sweep combos.
 
-Loads pre-computed metrics CSVs produced by scripts/analyse.py and produces
-time-series and final-step comparison figures.
+Reads the metrics.jsonl of the runs and produces time-series and final-generation figures
+(mean ± std over seeds), one series per condition (= folder containing the seeds).
 
 Usage:
-    uv run python -m scripts.compare <group1> <group2> ... [options]
+    uv run python -m scripts.compare <folder> [<folder> ...] [options]
+
+Folders: experiments (data/<xx>/<cfg>; every combo of a sweep is a condition) or single combos.
 
 Options:
-    --metrics  METRIC [METRIC ...]   metrics to plot (default: all)
-    --fig_dir  PATH                  root figures directory (default: figures)
-    --out_dir  PATH                  output directory (default: figures/compare_<groups>)
+    --metrics  METRIC [METRIC ...]   metrics to plot
+    --out_dir  PATH                  output directory (default: plots/compare_<names>)
 """
 
 import argparse
@@ -19,6 +20,9 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+
+from src.experiment import find_runs
+from src.log import read_metrics
 
 DEFAULT_METRICS = [
     "coverage",
@@ -29,40 +33,29 @@ DEFAULT_METRICS = [
 ]
 
 
-def load_metrics(group: str, fig_dir: Path) -> pd.DataFrame:
-    csv_path = fig_dir / group / "metrics.csv"
-    if not csv_path.exists():
-        raise FileNotFoundError(
-            f"No metrics found for group '{group}' at {csv_path}.\n"
-            f"Run: uv run python -m scripts.analyse {group}"
-        )
-    df = pd.read_csv(csv_path)
-    df["group"] = group
-    return df
+def load_metrics(folder: Path) -> pd.DataFrame:
+    """Metrics of all the runs under `folder`, with `group` (condition) and `seed` columns."""
+    frames = []
+    for run_dir in find_runs(folder):
+        df = pd.DataFrame(read_metrics(run_dir))
+        condition = run_dir.resolve().parent
+        data = Path("data").resolve()
+        df["group"] = str(condition.relative_to(data) if condition.is_relative_to(data) else condition)
+        df["seed"] = int(run_dir.name.removeprefix("seed_"))
+        frames.append(df)
+    if not frames:
+        raise FileNotFoundError(f"No runs under {folder}.")
+    return pd.concat(frames, ignore_index=True)
 
 
 def compare_groups(
-    group_names: list[str],
-    fig_dir: Path = Path("figures"),
+    folders: list[Path],
     out_dir: Path | None = None,
     metrics: list[str] | None = None,
 ) -> pd.DataFrame:
-    """
-    Compare metrics across run groups.
-
-    Parameters
-    ----------
-    group_names : run-group names; each must have a figures/<group>/metrics.csv
-    fig_dir     : root figures directory produced by analyse.py
-    out_dir     : where to save outputs (default: fig_dir/compare_<groups>)
-    metrics     : metric columns to compare (default: all numeric columns)
-
-    Returns
-    -------
-    Combined DataFrame with a 'group' column.
-    """
-    frames = [load_metrics(g, fig_dir) for g in group_names]
-    combined = pd.concat(frames, ignore_index=True)
+    """Compare the conditions found in `folders`; returns the combined DataFrame."""
+    combined = pd.concat([load_metrics(f) for f in folders], ignore_index=True)
+    group_names = list(dict.fromkeys(combined["group"]))
 
     numeric_cols = [c for c in combined.columns if c not in ("seed", "step", "group")]
     metrics_to_plot = [m for m in (metrics or DEFAULT_METRICS) if m in numeric_cols]
@@ -70,8 +63,7 @@ def compare_groups(
         raise ValueError(f"None of the requested metrics found. Available: {numeric_cols}")
 
     if out_dir is None:
-        tag = "_".join(group_names)
-        out_dir = fig_dir / f"compare_{tag}"
+        out_dir = Path("plots") / ("compare_" + "_".join(f.resolve().name for f in folders))
     out_dir.mkdir(parents=True, exist_ok=True)
 
     combined.to_csv(out_dir / "metrics.csv", index=False)
@@ -95,6 +87,7 @@ def _plot_time_series(combined, group_names, metrics, group_color, out_dir):
         for group in group_names:
             agg = (
                 combined[combined["group"] == group]
+                .dropna(subset=[metric])   # evaluation metrics are not logged at every generation
                 .groupby("step")[metric]
                 .agg(["mean", "std"])
                 .reset_index()
@@ -161,15 +154,13 @@ def _plot_final_step(combined, group_names, metrics, group_color, out_dir):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("groups", nargs="+", help="Run group names to compare")
+    parser.add_argument("groups", nargs="+", type=Path, help="Experiment or combo folders")
     parser.add_argument("--metrics", nargs="+", metavar="METRIC", help="Metrics to compare (default: all)")
-    parser.add_argument("--fig_dir", default="figures", help="Root figures directory (default: figures)")
-    parser.add_argument("--out_dir", default=None, help="Output directory (default: figures/compare_<groups>)")
+    parser.add_argument("--out_dir", default=None, help="Output directory (default: plots/compare_<names>)")
     args = parser.parse_args()
 
     compare_groups(
-        group_names=args.groups,
-        fig_dir=Path(args.fig_dir),
+        folders=args.groups,
         out_dir=Path(args.out_dir) if args.out_dir else None,
         metrics=args.metrics,
     )

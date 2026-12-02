@@ -2,7 +2,9 @@ import jax, jax.numpy as jnp, jax.random as jr, jax.nn as jnn
 from jaxtyping import PyTree
 from jax.flatten_util import ravel_pytree
 
-from .spe_mapelites import compute_specialisation, compute_cvt_centroids, get_cells_indices
+from qdax.core.containers.mapelites_repertoire import compute_cvt_centroids, get_cells_indices
+
+from .utils import compute_specialisation
 from .intervention import Intervention
 from ..tasks import Task
 from .train import Genotype, TrainState

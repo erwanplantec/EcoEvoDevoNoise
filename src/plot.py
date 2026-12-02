@@ -224,8 +224,3 @@ def plot_repertoire(repertoire: MapElitesRepertoire, ax=None, color_attr="fitnes
     if color.ndim>1:
         color = color.max(-1)
     plot_2d_map_elites_repertoire(repertoire.centroids, color, 0.0, 1.0, repertoire.centroids, ax=ax, **kwargs) #type:ignore
-
-
-def plot_mome_repertoire(repertoire, ax=None):
-    pass
-    

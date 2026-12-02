@@ -1,1 +1,0 @@
-oppose [[red queen hypothesis]] in putting environment change as a main driver of species evolution
