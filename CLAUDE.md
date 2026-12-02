@@ -14,11 +14,11 @@ uv sync
 ```
 jax is pinned to 0.11.2 everywhere: with CUDA 12 on Linux, with `jax-graft` (experimental Metal backend, the default device there; `JAX_PLATFORMS=cpu` to use the CPU) on Apple silicon. Intel Macs are not supported (no jaxlib build). `src/jax_compat.py` restores what kheperax needs from older jax versions.
 
-**Run an experiment** (one config = one experiment: every sweep combo × every seed of the config):
+**Run an experiment** (one config = one experiment: every sweep combo × every seed of `--seeds`):
 ```bash
 uv run python -m scripts.run_experiment configs/<xx>/<cfg>.yml
 ```
-- `--seeds 0-4` / `--combo I` — restrict to some seeds / one sweep combo; `--list` shows the combos
+- `--seeds 0-4` — seeds to run (default 0; not in the config); `--combo I` — one sweep combo only; `--list` shows the combos
 - `--task-id T` (or `$SLURM_ARRAY_TASK_ID`) — a single run: `combo = T % n_combos`, `seed = T // n_combos`
 - `--set a.b=v ...` — override config entries (debugging; a change of protocol deserves its own config)
 - `--smoke` — 2 generations of every combo + checkpoint reload in a temp folder; run it before launching
@@ -125,8 +125,6 @@ repertoire:
 mutation:
   which: "annealed"
   # ...mutation-specific kwargs
-
-seeds: "0-9"            # seeds to run (default "0")
 
 logging:                # repertoire metrics (src/qd/metrics.py)
   every: 1              # generations between computations

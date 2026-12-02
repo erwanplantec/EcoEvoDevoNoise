@@ -2,11 +2,11 @@
 
     uv run python -m scripts.run_experiment configs/<xx>/<cfg>.yml [--seeds 0-4] [--combo I] [--set a.b=v ...]
 
-By default runs every sweep combo x every seed of the config (`seeds: "0-9"`, default "0"), one after
+By default runs every sweep combo x every seed of --seeds (default 0), one after
 the other. Finished runs are skipped and interrupted ones resume from their last checkpoint, so the
 same command also adds seeds / sweep values, or extends runs (higher `train_steps`).
 
-  --seeds "0-4" | "0,3"  seeds to run instead of those of the config
+  --seeds "0-4" | "0,3"  seeds to run (default 0)
   --combo I              only this sweep combo (see --list)
   --task-id T            a single run (default: $SLURM_ARRAY_TASK_ID if set, unless --seeds or --combo
                          is given): combo = T % n_combos, seed = T // n_combos
@@ -169,9 +169,8 @@ def main():
 
     base = apply_overrides(load_config(args.config), args.overrides)
     if set(base) & RESOLVED_KEYS:
-        p.error(f"{sorted(set(base) & RESOLVED_KEYS)} are set by the runner; use `seeds` / `sweep_on` in the config.")
-    seeds = parse_seeds(base.pop("seeds", 0) if args.seeds is None else args.seeds)
-    base.pop("seeds", None)
+        p.error(f"{sorted(set(base) & RESOLVED_KEYS)} are set by the runner; use --seeds / `sweep_on`.")
+    seeds = parse_seeds("0" if args.seeds is None else args.seeds)
     combos = expand(base)
     for _, config, _ in combos:
         check_config(config)

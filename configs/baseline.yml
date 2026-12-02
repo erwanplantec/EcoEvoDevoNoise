@@ -8,7 +8,6 @@ train_steps: 15_000
 nb_centroids: 512
 nb_init_genotypes: 1024
 
-seeds: "0-9"
 
 policy:                  # stochastic development: z ~ N(0, sigma^2) -> deconv hypernetwork -> CTRNN weights
   which: "hypernet"

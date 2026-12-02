@@ -2,7 +2,7 @@
 
     uv run python -m scripts.submit configs/<xx>/<cfg>.yml [--seeds 0-4] [--set a.b=v ...] [--dry-run] [sbatch options]
 
---seeds: seeds to run instead of those of the config, e.g. "0-4", "0,3,7" or "10-19" (to add seeds).
+--seeds: seeds to run (default 0), e.g. "0-4", "0,3,7" or "10-19" (to add seeds).
 --per-gpu K: K runs in parallel on each GPU (one array task = K runs, XLA memory preallocation off).
     Each run then logs to logs/<job>_<array job id>_task<id>.out.
 --max-queued N: the cluster refuses more than 100 running + pending tasks per user (array tasks count
@@ -45,7 +45,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                 allow_abbrev=False)
     p.add_argument("config", type=Path)
-    p.add_argument("--seeds", default=None)
+    p.add_argument("--seeds", default="0")
     p.add_argument("--set", dest="overrides", nargs="*", default=[], metavar="KEY=VALUE")
     p.add_argument("--per-gpu", type=int, default=1)
     p.add_argument("--max-queued", type=int, default=None)
@@ -64,7 +64,7 @@ def main():
     combos = expand(config)
     for _, c, _ in combos:   # fail here rather than in every job
         check_config(c)
-    seeds = parse_seeds(config.get("seeds", 0) if args.seeds is None else args.seeds)
+    seeds = parse_seeds(args.seeds)
     n = len(combos)
     task_ids = sorted(combo_seed_to_task(c, s, n) for s in seeds for c in range(n))
     for c, (name, _, params) in enumerate(combos):

@@ -27,7 +27,7 @@ _Loader.add_implicit_resolver(
     list("-+0123456789."))
 
 REQUIRED_KEYS = {"N", "K", "train_steps", "policy", "task", "repertoire", "mutation"}
-OPTIONAL_KEYS = {"nb_centroids", "nb_init_genotypes", "crossover", "pairing", "intervention", "seeds",
+OPTIONAL_KEYS = {"nb_centroids", "nb_init_genotypes", "crossover", "pairing", "intervention",
                  "logging", "checkpoints", "samples", "population", "genealogy", "evaluation", SWEEP_KEY, EXCLUDE_KEY}
 RESOLVED_KEYS = {"seed", "sweep", "slurm"}   # only in the config.yaml of a run
 

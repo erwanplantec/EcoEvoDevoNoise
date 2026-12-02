@@ -31,7 +31,7 @@ other experiment changes one factor of this config.
   - Repertoire: `me`, 512 CVT niches, `max_age` 5. N = 4096, K = 1, 1024 initial genotypes.
   - Mutation: Gaussian, σ = 0.03 on all parameters.
   - Warmup: until generation 500 only niches within 0.1 of (0.15, 0.15) are viable.
-- **Swept:** nothing. 1 combo × 10 seeds = 10 runs.
+- **Swept:** nothing. 1 combo × 10 seeds (`--seeds 0-9`) = 10 runs.
 - **Saved:** whole population every 10 generations (genotypes projected to 128 dims) and parentage at
   every generation, for clustering and lineages; 32 full individuals every 100 generations; metrics and evaluation
   (32 genotypes × 64) every 10; last full checkpoint (every 500).
