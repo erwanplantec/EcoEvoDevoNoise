@@ -2,9 +2,9 @@
 
 - **Config:** `configs/baseline_short.yml`
 - **Data:** `data/baseline_short/`
-- **Commit / jobs:** _on launch_
+- **Commit / jobs:** `e5787c0` · job `10030` on `real` (seeds 0-9, `--exclude=grime`)
 - **Dates:** created 2026-12-02
-- **Status:** planned
+- **Status:** running
 - **Parent:** [baseline](baseline.md): 5,000 generations instead of 15,000, samples and population saved at every generation
 
 ## Objective

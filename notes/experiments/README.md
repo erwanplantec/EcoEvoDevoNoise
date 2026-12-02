@@ -21,4 +21,5 @@ Ideas not yet designed get a short note with status `todo` (objective, question,
 | Experiment | Status | Question | Outcome |
 |---|---|---|---|
 | [baseline](baseline.md) | running | Reference run (settings of the old group `9lkotdaj` + ageing fix): coverage, H(d), H(m) over time | |
-| [baseline_short](baseline_short.md) | planned | Baseline over 5k generations, samples and population saved at every generation | |
+| [baseline_short](baseline_short.md) | running | Baseline over 5k generations, samples and population saved at every generation | |
+| [warmup](warmup.md) | planned | Does the length of the confinement before the opening change coverage, H(d), H(m) and lineages? | |

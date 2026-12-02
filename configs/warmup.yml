@@ -1,0 +1,78 @@
+# Effect of the warmup length: generations during which only the niches around the start position are viable.
+# Note: notes/experiments/warmup.md
+# Everything else is identical to configs/baseline.yml (warmup 500).
+N: 4096                  # offspring per generation
+K: 1                     # one development / rollout per offspring
+train_steps: 15_000
+nb_centroids: 512
+nb_init_genotypes: 1024
+
+policy:                  # stochastic development: z ~ N(0, sigma^2) -> deconv hypernetwork -> CTRNN weights
+  which: "hypernet"
+  latent_dims: 2
+  sigma: 0.05            # developmental noise (fixed, not evolved)
+  sigma_is_parameter: false
+  latent_distribution: "normal"
+  latent_is_parameter: false
+  activation: "tanh"
+  final_activation: "tanh"
+  dt: 0.1
+  T: 1.0
+
+task:
+  which: "kpx"
+  map: "standard"
+  interface: "direct"
+  fitness: "energy"
+  descriptor: "xy"       # final position
+  max_steps: 500
+  nb_lasers: 5
+  lasers_topo: "front"
+  make_quad: false
+  action_noise: 0.0      # the only stochasticity within a genotype is developmental
+  sigma_init: 0.0
+  fitness_noise: 0.0
+
+repertoire:
+  which: "me"
+  max_age: 5             # oldest age present in the repertoire (newborn = 1); same lifespan as the old max_age 4
+  replace_probability: 0.0
+  extinction_probability: 0.0
+
+mutation:
+  which: "continuous"
+  sigma_mut: 0.03
+  mut_rate: 1.0
+
+intervention:            # only niches around the start position are viable during the warmup
+  which: "warmup_viability"
+  warmup: 500            # swept below
+  width: 0.1
+  center: [0.15, 0.15]
+
+logging:                 # repertoire metrics (coverage, fitness, genotypic / phenotypic distance, ...)
+  every: 10              # generations between two computations
+  chunk_size: 100
+
+samples:
+  every: 100
+  size: 32
+
+population:              # every occupant, genotypes compressed by a random projection (clustering)
+  every: 10
+  projection_dim: 128
+
+genealogy: true          # parent niche of every newborn, every generation (exact lineages)
+
+checkpoints:
+  every: 500
+  keep_last: 1
+
+evaluation:              # developmental / mutational distributions
+  every: 10              # 32 x 64 x 2 = 4096 rollouts, i.e. as many as one generation
+  sample_size: 32
+  K: 64
+
+sweep_on:
+  intervention:
+    warmup: [500, 1000, 2000, 4000]   # 0 = no restriction, 500 = baseline
