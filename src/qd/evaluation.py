@@ -34,7 +34,7 @@ def js_divergence(p: jax.Array, q: jax.Array) -> jax.Array:
     return entropy(m) - 0.5 * (entropy(p) + entropy(q))
 
 
-discretizations = [compute_cvt_centroids(2, 10_000, n, 0., 1., key=jr.key(1)) for n in [8, 16, 64, 128, 256]]
+discretizations = [compute_cvt_centroids(2, 10_000, n, 0., 1., key=jr.key(1)) for n in [128]]
 
 def compute_distribution(bs, centroids):
     indices = get_cells_indices(bs, centroids)
@@ -45,10 +45,6 @@ def compute_distribution(bs, centroids):
 def describe_distribution(xs: jax.Array, compute_entropy=True):
     metrics = {}
     metrics["mean"] =  xs.mean(axis=0)
-    s_scores = compute_specialisation(xs)
-    metrics["avg_s_score"] = jnp.mean(s_scores)
-    metrics["min_s_score"] = jnp.min(s_scores)
-    metrics["max_s_score"] = jnp.max(s_scores)
     if compute_entropy:
         for centroids in discretizations:
             p = compute_distribution(xs, centroids)
@@ -78,7 +74,7 @@ def eval_developmental_distribution(genotype: Genotype, key: jax.Array, infos: P
         "var_fitness": jnp.var(fitnesses),
         **{f"B:{k}": v for k, v in behavioural_distribution_metrics.items()},
         **dimensionwise_description_metrics,
-        **{f"P: {k}": v for k, v in phenotypic_distribution_metrics.items()}
+        **{f"P:{k}": v for k, v in phenotypic_distribution_metrics.items()}
         }, 
         descriptors
     )
@@ -140,7 +136,6 @@ def make_evaluation_fn(cfg, task: Task, mutation_fn: MutationFunction, intervent
         developmental_metrics, developmental_samples = _eval_developmental(sample.genotypes, jr.split(key_eval, sample_size), outer_infos)
         mutational_metrics, mutational_samples = _eval_mutational(sample.genotypes, sample.genotype_infos, jr.split(key_eval_mut, sample_size), outer_infos)
 
-        H_mutational_developmental = jax.vmap(hausdorff_distance)(developmental_samples, mutational_samples)
 
         def _js_dm(dev_desc, mut_desc):
             return jnp.stack([
@@ -151,10 +146,9 @@ def make_evaluation_fn(cfg, task: Task, mutation_fn: MutationFunction, intervent
         js_dm = jax.vmap(_js_dm)(developmental_samples, mutational_samples)  # (sample_size, nb_discretizations)
 
         evaluation_metrics = {
-            **{f"DM:{k}": v for k, v in mutational_metrics.items()},
-            **{f"D:{k}": v for k, v in developmental_metrics.items()},
-            "H_MD": H_mutational_developmental,
-            **{f"Djs_dm_{len(discretizations[i])}": js_dm[:, i] for i in range(len(discretizations))},
+            **{f"m:{k}": v for k, v in mutational_metrics.items()},
+            **{f"d:{k}": v for k, v in developmental_metrics.items()},
+            **{f"Djs_md_{len(discretizations[i])}": js_dm[:, i] for i in range(len(discretizations))},
         }
 
         return reduce_metrics(evaluation_metrics)

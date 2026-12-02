@@ -2,7 +2,7 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import equinox as eqx
-from jax.sharding import PartitionSpec, NamedSharding
+from jax.sharding import AxisType, PartitionSpec, NamedSharding
 from flax.struct import PyTreeNode
 from typing import Callable
 from jaxtyping import Float, PyTree
@@ -26,6 +26,13 @@ class TrainState(PyTreeNode):
     key: jax.Array
     intervention_prms: PyTree|None
 
+def _compute_every(every: int, step: jax.Array, fn: Callable[[], dict])->dict:
+    """fn() if step is a multiple of `every`, else zeros (fn is then not executed)"""
+    if every==1:
+        return fn()
+    return jax.lax.cond(step%every==0, fn,
+                        lambda: jax.tree.map(lambda x: jnp.zeros(x.shape, x.dtype), jax.eval_shape(fn)))
+
 def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                   mutation_fn: MutationFunction,
                   task: Task,
@@ -41,15 +48,18 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
                   nb_devices: int|None=None,
                   nb_init_genotypes: int|None=None,
                   mutation_fn_is_batched: bool=False,
+                  metrics_every: int=1,
                   evaluation_fn: Callable|None=None,
                   evaluation_every: int=1,
+                  records: dict[str,tuple[int,Callable[[TrainState],dict]]]={},
                   repertoire_kwargs: dict={}):
     """
     Returns (init_fn, train_chunk):
       init_fn(key) -> TrainState
-      train_chunk(state, n) -> (TrainState, metrics, eval_metrics): n generations in one jitted scan;
-        the metrics have a leading axis n. eval_metrics (evaluation_fn) are only computed at
-        generations that are multiples of `evaluation_every`; the other rows are zeros.
+      train_chunk(state, n) -> (TrainState, metrics, eval_metrics, recorded): n generations in one jitted scan;
+        the metrics have a leading axis n. metrics (metrics_fn) / eval_metrics (evaluation_fn) are only
+        computed at generations that are multiples of `metrics_every` / `evaluation_every`; the other
+        rows are zeros. recorded[name] is the same for each `records` entry name: (every, fn(state)).
     All the randomness comes from state.key, so results do not depend on how generations are
     split into chunks. No host callback: logging and saving happen between chunks.
     """
@@ -66,16 +76,18 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
 
     nb_devices = nb_devices if nb_devices is not None else jax.device_count()
     assert N%nb_devices==0
-    device_mesh = jax.make_mesh((nb_devices,), ("N",))
-    partition = PartitionSpec(("N",))
-    sharding = NamedSharding(device_mesh, partition)
-    batched_eval_fn = jax.jit(
-        batched_eval_fn,
-        in_shardings=(sharding, sharding, {"intervention": None, "parent_bd": sharding}),
-        out_shardings=sharding
-    )
+    if nb_devices>1:
+        # Auto: the compiler propagates the sharding (recent jax defaults to Explicit, which rejects `repertoire.add`)
+        device_mesh = jax.make_mesh((nb_devices,), ("N",), axis_types=(AxisType.Auto,))
+        sharding = NamedSharding(device_mesh, PartitionSpec(("N",)))
+        eval_shardings = dict(in_shardings=(sharding, sharding, {"intervention": None, "parent_bd": sharding}),
+                              out_shardings=sharding)
+        mutation_shardings = dict(out_shardings=sharding)
+    else:   # sharding over one device is useless, and 2-4x slower on Metal
+        eval_shardings, mutation_shardings = {}, {}
+    batched_eval_fn = jax.jit(batched_eval_fn, **eval_shardings)
     mutation_fn = jax.vmap(mutation_fn) if not mutation_fn_is_batched else mutation_fn
-    mutation_fn = jax.jit(mutation_fn, out_shardings=sharding) #type:ignore
+    mutation_fn = jax.jit(mutation_fn, **mutation_shardings) #type:ignore
 
     # resolve crossover: if provided, build vmapped operator and resolve pairing
     _do_crossover = crossover_fn is not None
@@ -84,7 +96,7 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         batched_crossover_fn = jax.jit(jax.vmap(crossover_fn))
     # ---
     @eqx.filter_jit
-    def _train_step(state: TrainState, _)->tuple[TrainState,tuple[dict,dict]]:
+    def _train_step(state: TrainState, _)->tuple[TrainState,tuple[dict,dict,dict]]:
 
         if _do_crossover:
             new_key, key_intervention, key_sample, key_pair, key_cross, key_mut, key_task, key_add, key_eval = jr.split(state.key, 9)
@@ -115,23 +127,19 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
         if intervention_fn is not None:
             state = intervention_fn(state, key_intervention)
 
+        metrics, eval_metrics = {}, {}
         if metrics_fn is not None:
-            metrics = metrics_fn(state=state, genotypes=genotypes, fitnesses=fitnesses, 
-                                 descriptors=descriptors, repertoire_infos=repertoire_infos, 
-                                 parents_infos=parents_infos)
-        else:
-            metrics = {}
-
+            metrics = _compute_every(metrics_every, state.steps,
+                                     lambda: metrics_fn(state=state, genotypes=genotypes, fitnesses=fitnesses,
+                                                        descriptors=descriptors, repertoire_infos=repertoire_infos,
+                                                        parents_infos=parents_infos))
         if evaluation_fn is not None:
-            eval_metrics = jax.lax.cond(state.steps%evaluation_every==0,
-                                        evaluation_fn,
-                                        lambda s, k: jax.tree.map(lambda x: jnp.zeros(x.shape, x.dtype),
-                                                                  jax.eval_shape(evaluation_fn, s, k)),
-                                        state, key_eval)
-        else:
-            eval_metrics = {}
+            eval_metrics = _compute_every(evaluation_every, state.steps, lambda: evaluation_fn(state, key_eval))
 
-        return state, (metrics, eval_metrics)
+        recorded = {name: _compute_every(every, state.steps, lambda fn=fn: fn(state))
+                    for name, (every, fn) in records.items()}
+
+        return state, (metrics, eval_metrics, recorded)
 
     nb_init_genotypes = N if nb_init_genotypes is None else nb_init_genotypes
 
@@ -166,8 +174,8 @@ def make_train_fn(repertoire_cls: type[MapElitesRepertoire],
 
     @eqx.filter_jit
     def train_chunk(state: TrainState, n: int):
-        state, (metrics, eval_metrics) = jax.lax.scan(_train_step, state, None, length=n) #type:ignore
-        return state, metrics, eval_metrics
+        state, (metrics, eval_metrics, recorded) = jax.lax.scan(_train_step, state, None, length=n) #type:ignore
+        return state, metrics, eval_metrics, recorded
 
     # ---
 

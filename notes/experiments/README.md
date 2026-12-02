@@ -20,3 +20,4 @@ Ideas not yet designed get a short note with status `todo` (objective, question,
 
 | Experiment | Status | Question | Outcome |
 |---|---|---|---|
+| [baseline](baseline.md) | planned | Reference run (settings of the old group `9lkotdaj` + ageing fix): coverage, H(d), H(m) over time | |

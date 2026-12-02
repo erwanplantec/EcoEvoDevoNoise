@@ -9,8 +9,10 @@ dependencies = [
     "colorcet>=3.2.1",
     "equinox>=0.13.2",
     "flax>=0.10.6",
-    "jax>=0.5.3 ; sys_platform == 'darwin'",
-    "jax[cuda]>=0.5.3 ; sys_platform != 'darwin'",
+    # same jax everywhere; not 0.12: jax-graft 0.0.5 cannot compile what it emits (vhlo.fma_v1)
+    "jax==0.11.2 ; sys_platform != 'linux'",
+    "jax[cuda12]==0.11.2 ; sys_platform == 'linux'",
+    "jax-graft>=0.0.5 ; sys_platform == 'darwin' and platform_machine == 'arm64'",
     "kaleido>=1.5.2",
     "kheperax>=0.2.0",
     "nbformat>=5.10.4",

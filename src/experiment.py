@@ -3,7 +3,6 @@
 One experiment = one config file. configs/<xx>/<cfg>.yml writes to data/<xx>/<cfg>/ and is
 documented in notes/experiments/<xx>/<cfg>.md.
 """
-import copy, re
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -14,105 +13,17 @@ import jax
 import jax.numpy as jnp
 import jax.random as jr
 import numpy as np
-import yaml
 from jax.flatten_util import ravel_pytree
 
+from .config import check_config, load_config, section
 from .intervention import INTERVENTIONS, Intervention
-from .log import load_tree, read_metrics, saved_gens, unwrap_keys
+from .log import load_tree, read_metrics, read_records, saved_gens, unwrap_keys
 from .policy import POLICIES
 from .qd import (CROSSOVERS, METRICS, MUTATIONS, PAIRINGS, REPERTOIRES, compute_cvt_centroids,
                  make_evaluation_fn)
+from .qd.record import genealogy_record, population_record
 from .qd.train import TrainState, make_train_fn
-from .sweep import EXCLUDE_KEY, SWEEP_KEY
 from .tasks import TASKS, Task
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-# ---------------------------------------------------------------------------
-# Config
-# ---------------------------------------------------------------------------
-
-class _Loader(yaml.SafeLoader):
-    pass
-
-# PyYAML follows YAML 1.1, where `2e-3` (no dot) is a *string*. Resolve such numbers as floats.
-_Loader.add_implicit_resolver(
-    "tag:yaml.org,2002:float",
-    re.compile(r"""^(?:[-+]?(?:[0-9][0-9_]*)\.[0-9_]*(?:[eE][-+]?[0-9]+)?
-                   |[-+]?(?:[0-9][0-9_]*)(?:[eE][-+]?[0-9]+)
-                   |\.[0-9_]+(?:[eE][-+][0-9]+)?
-                   |[-+]?\.(?:inf|Inf|INF)
-                   |\.(?:nan|NaN|NAN))$""", re.X),
-    list("-+0123456789."))
-
-REQUIRED_KEYS = {"N", "K", "train_steps", "policy", "task", "repertoire", "mutation"}
-OPTIONAL_KEYS = {"nb_centroids", "nb_init_genotypes", "crossover", "pairing", "intervention", "seeds",
-                 "logging", "checkpoints", "samples", "evaluation", SWEEP_KEY, EXCLUDE_KEY}
-RESOLVED_KEYS = {"seed", "sweep", "slurm"}   # only in the config.yaml of a run
-
-# What is written during a run. `samples` and `evaluation` are off when absent (or null).
-LOGGING_DEFAULTS = {"every": 1, "chunk_size": 100}
-CHECKPOINT_DEFAULTS = {"every": 500, "keep_last": 1}
-SAMPLES_DEFAULTS = {"every": None, "size": 16}
-EVALUATION_DEFAULTS = {"every": 1, "sample_size": 0, "K": None}
-
-
-def load_config(path: str | Path) -> dict[str, Any]:
-    with open(path) as f:
-        return yaml.load(f, Loader=_Loader)
-
-
-def apply_overrides(config: dict[str, Any], overrides: list[str]) -> dict[str, Any]:
-    """Apply `section.key=value` overrides (value parsed as YAML), returning a new config."""
-    config = copy.deepcopy(config)
-    for o in overrides:
-        path, eq, value = o.partition("=")
-        if not eq:
-            raise ValueError(f"Override must look like 'a.b=value', got '{o}'.")
-        *parents, leaf = path.split(".")
-        d = config
-        for p in parents:
-            d = d.setdefault(p, {})
-        d[leaf] = yaml.load(value, Loader=_Loader)
-    return config
-
-
-def check_config(config: dict[str, Any]):
-    """Fail early on typos: an unknown key would otherwise be silently ignored."""
-    if "iterates_on" in config:
-        raise ValueError("`iterates_on` is replaced by a `sweep_on` section (see src/sweep.py).")
-    missing = REQUIRED_KEYS - set(config)
-    unknown = set(config) - REQUIRED_KEYS - OPTIONAL_KEYS - RESOLVED_KEYS
-    if missing or unknown:
-        raise ValueError(f"Config: missing keys {sorted(missing)}, unknown keys {sorted(unknown)}.")
-    for name in ("logging", "checkpoints", "samples", "evaluation"):
-        section(config, name)
-
-
-def section(config: dict[str, Any], name: str) -> dict[str, Any] | None:
-    """`logging` / `checkpoints` / `samples` / `evaluation` section completed with its defaults
-    (None for samples / evaluation when off)."""
-    defaults = {"logging": LOGGING_DEFAULTS, "checkpoints": CHECKPOINT_DEFAULTS,
-                "samples": SAMPLES_DEFAULTS, "evaluation": EVALUATION_DEFAULTS}[name]
-    given = config.get(name) or {}
-    if set(given) - set(defaults):
-        raise ValueError(f"Unknown keys in config section `{name}`: {sorted(set(given) - set(defaults))}.")
-    out = {**defaults, **given}
-    if (name == "samples" and not given) or (name == "evaluation" and not out["sample_size"]):
-        return None
-    for k in ("every", "chunk_size", "size"):
-        if k in out and (type(out[k]) is not int or out[k] < 1):
-            raise ValueError(f"`{name}.{k}` must be a positive integer, got {out[k]!r}.")
-    return out
-
-
-def data_dir(config_path: str | Path) -> Path:
-    """configs/<xx>/<cfg>.yml -> data/<xx>/<cfg> (a config outside configs/: data/<cfg>)."""
-    path = Path(config_path).resolve()
-    configs = REPO_ROOT / "configs"
-    rel = path.relative_to(configs) if path.is_relative_to(configs) else Path(path.name)
-    return REPO_ROOT / "data" / rel.with_suffix("")
 
 
 # ---------------------------------------------------------------------------
@@ -185,7 +96,8 @@ def make_intervention_fn(cfg: dict) -> Intervention | None:
 class Experiment:
     config: dict[str, Any]
     init_fn: Callable[[jax.Array], TrainState]
-    train_chunk: Callable          # (state, n) -> (state, metrics, eval_metrics), see make_train_fn
+    train_chunk: Callable          # (state, n) -> (state, metrics, eval_metrics, recorded), see make_train_fn
+    records: dict[str, tuple[int, Callable]]   # name -> (every, fn(state)): population, genealogy
     policy: Any
     task: Task
     # ---
@@ -225,6 +137,14 @@ def build(config: dict[str, Any]) -> Experiment:
         evaluation_fn = make_evaluation_fn({**config, "evaluation": {**evaluation, "K": K}},
                                            task, mutation_fn, intervention_fn)
 
+    records = {}
+    population = section(config, "population")
+    if population is not None:
+        records["population"] = (population["every"],
+                                 lambda state: population_record(state, population["projection_dim"]))
+    if config.get("genealogy"):
+        records["genealogy"] = (1, genealogy_record)
+
     init_fn, train_chunk = make_train_fn(
         repertoire_cls, mutation_fn, task, policy_fctry,
         N=config["N"], K=config["K"], centroids=centroids,
@@ -233,10 +153,12 @@ def build(config: dict[str, Any]) -> Experiment:
         pairing_fn=make_pairing_fn(config),
         metrics_fn=_lookup(METRICS, config, "repertoire"),
         intervention_fn=intervention_fn,
+        metrics_every=section(config, "logging")["every"],
         evaluation_fn=evaluation_fn,
         evaluation_every=evaluation["every"] if evaluation else 1,
+        records=records,
         repertoire_kwargs=get_kwargs(config["repertoire"]))
-    return Experiment(config, init_fn, train_chunk, policy, task)
+    return Experiment(config, init_fn, train_chunk, records, policy, task)
 
 
 # ---------------------------------------------------------------------------
@@ -258,6 +180,16 @@ class Run:
         """metrics.jsonl as a DataFrame (evaluation columns are NaN between evaluations)."""
         import pandas as pd
         return pd.DataFrame(read_metrics(self.dir))
+    # ---
+    @cached_property
+    def population(self) -> dict[str, np.ndarray]:
+        """Compressed whole population (src/qd/record.py), arrays (T, niches, ...) + `gens` (T,)."""
+        return read_records(self.dir / "population")
+    # ---
+    @cached_property
+    def genealogy(self) -> dict[str, np.ndarray]:
+        """`occupied`, `parent` (generations, niches), row g = generation g (src/qd/record.py)."""
+        return read_records(self.dir / "genealogy")
     # ---
     @property
     def checkpoints(self) -> list[int]:

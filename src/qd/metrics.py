@@ -1,4 +1,5 @@
 from jax.flatten_util import ravel_pytree
+from jaxtyping import PyTree
 
 from .mapelites import ParentData as MEParentData, UpdateInfos
 from .train import TrainState, Genotype
@@ -6,18 +7,14 @@ from .train import TrainState, Genotype
 import jax
 import jax.numpy as jnp
 
-def avg_genetic_distance(state: TrainState) -> jax.Array:
-    """Mean pairwise Euclidean distance between all occupied genotypes."""
-    repertoire = state.repertoire
-    occupied = ~jnp.isinf(repertoire.fitnesses)  # (C,)
-    flat_genotypes = jax.vmap(lambda g: ravel_pytree(g)[0])(repertoire.genotypes)  # (C, G)
+def avg_pairwise_distance(trees: PyTree, occupied: jax.Array) -> jax.Array:
+    """Mean pairwise Euclidean distance between the occupied entries of a batched pytree
+    (leading axis C, each entry flattened to a vector)."""
+    xs = jax.vmap(lambda t: ravel_pytree(t)[0])(trees)  # (C, D)
     # zero out unoccupied so they don't contribute to the sum
-    flat_genotypes = jnp.where(occupied[:, None], flat_genotypes, 0.0)
-    # pairwise squared distances (C, C)
-    dists = jnp.sqrt(jnp.sum(
-        (flat_genotypes[:, None, :] - flat_genotypes[None, :, :]) ** 2,
-        axis=-1,
-    ))
+    xs = jnp.where(occupied[:, None], xs, 0.0)
+    # pairwise distances (C, C)
+    dists = jnp.sqrt(jnp.sum((xs[:, None, :] - xs[None, :, :]) ** 2, axis=-1))
     # mask out pairs involving unoccupied cells
     pair_mask = occupied[:, None] & occupied[None, :]  # (C, C)
     nb_occupied = occupied.sum()
@@ -42,16 +39,6 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
     avg_fitness = qd_score / nb_occupied
     nb_genotypes_added = repertoire_infos.added.sum()
     
-    discovery_dists = jnp.linalg.norm(
-        repertoire.centroids[repertoire.niche_infos.discovery_from] - repertoire.centroids, axis=-1
-    )
-    avg_discovery_dist = jnp.sum(jnp.where(occupied, discovery_dists, 0.0)) / nb_occupied #type:ignore
-
-    last_addition_dists = jnp.linalg.norm(
-        repertoire.centroids[repertoire.niche_infos.last_addition_from] - repertoire.centroids, axis=-1
-    )
-    avg_addition_dist = jnp.sum(jnp.where(occupied, last_addition_dists, 0.0)) / nb_occupied #type:ignore
-
     max_gen = repertoire.genotype_infos.generation.max()
     sum_gen = jnp.sum(repertoire.genotype_infos.generation*occupied)
     avg_gen = sum_gen / nb_occupied
@@ -63,13 +50,16 @@ def default_metrics(state: TrainState, genotypes: Genotype, fitnesses: jax.Array
         "avg_fitness": avg_fitness,
         "best_fitness": best_fitness,
         "nb_genotypes_added": nb_genotypes_added,
-        "avg_discovery_dist": avg_discovery_dist,
-        "avg_addition_dist": avg_addition_dist,
         "max_generation": max_gen,
         "sum_generation": sum_gen,
         "avg_generation": avg_gen,
-        "avg_genetic_distance": avg_genetic_distance(state),
+        "avg_genetic_distance": avg_pairwise_distance(repertoire.genotypes, occupied),
     }
+
+    # phenotype = developed network of each occupant (the development it was added with)
+    extra_scores = repertoire.task_extra_scores
+    if isinstance(extra_scores, dict) and extra_scores.get("phenotype", None) is not None:
+        metrics["avg_phenotypic_distance"] = avg_pairwise_distance(extra_scores["phenotype"], occupied)
 
     if hasattr(genotypes, "sigma"):
         if genotypes.sigma is not None:

@@ -1,3 +1,4 @@
+from .. import jax_compat   # before kheperax is used
 from .core import Task
 from .kpx import KheperaxQDTask
 from .topology import TopologyTask

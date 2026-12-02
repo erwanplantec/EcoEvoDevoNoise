@@ -20,7 +20,6 @@ Output: data/<xx>/<cfg>/[<combo>/]seed_<N>/ (layout: src/log.py).
 """
 import argparse, math, os, sys, tempfile, time
 from pathlib import Path
-from typing import Any
 
 import matplotlib
 matplotlib.use("Agg")
@@ -30,24 +29,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 import yaml
 
-from src.experiment import (RESOLVED_KEYS, apply_overrides, build, check_config, data_dir, load_config,
-                            section)
+from src.config import (RESOLVED_KEYS, apply_overrides, check_config, data_dir, load_config, parse_seeds,
+                        section)
+from src.experiment import build
 from src.log import ExperimentManager, load_tree, saved_gens, unwrap_keys
 from src.plot import plot_repertoire
 from src.sweep import expand, task_to_combo_seed
 
 SMOKE_OVERRIDES = {"train_steps": 2, "logging": {"every": 1, "chunk_size": 1}, "checkpoints": {"every": 1}}
-
-
-def parse_seeds(spec: Any) -> list[int]:
-    """"0-4", "0,3,7-9", 3 or [0, 1] -> sorted list of seeds."""
-    if isinstance(spec, list):
-        return sorted(set(int(s) for s in spec))
-    seeds = set()
-    for part in str(spec).split(","):
-        a, _, b = part.partition("-")
-        seeds.update(range(int(a), int(b or a) + 1))
-    return sorted(seeds)
 
 
 def write_sweep_index(exp_dir: Path, combos):
@@ -107,20 +96,31 @@ def run_one(config: dict, run_dir: Path, smoke: bool = False):
             state = exp.init_fn(jr.key(config["seed"]))
             if samples:
                 mgr.save_sample(0, exp.sample_fn(state))
+            for name, (_, record_fn) in exp.records.items():
+                mgr.save_record(name, np.array([0]), {k: np.asarray(v)[None] for k, v in jax.jit(record_fn)(state).items()})
 
-        t0, last_print, start = time.time(), 0.0, step
+        t0, last_print, start, last = time.time(), 0.0, step, {}
         while step < train_steps:
             n = min(chunk - step % chunk, train_steps - step)
-            state, metrics, eval_metrics = exp.train_chunk(state, n)
-            metrics, eval_metrics = jax.device_get((metrics, eval_metrics))
+            state, metrics, eval_metrics, recorded = exp.train_chunk(state, n)
+            metrics, eval_metrics, recorded = jax.device_get((metrics, eval_metrics, recorded))
             steps, rows = [], []
             for i in range(n):
                 g = step + i + 1
-                evaluated = evaluation is not None and g % evaluation["every"] == 0
-                if g % logging["every"] == 0 or evaluated or g == train_steps:
+                computed = {}   # the rows of the other generations are zeros (not computed)
+                if g % logging["every"] == 0:
+                    computed.update(metrics)
+                    last = {k: float(metrics[k][i]) for k in ("coverage", "avg_fitness") if k in metrics}
+                if evaluation and g % evaluation["every"] == 0:
+                    computed.update(eval_metrics)
+                if computed:
                     steps.append(g)
-                    rows.append({k: v[i] for k, v in {**metrics, **(eval_metrics if evaluated else {})}.items()})
+                    rows.append({k: v[i] for k, v in computed.items()})
             mgr.log(steps, rows)
+            gens = np.arange(step + 1, step + n + 1)
+            for name, (every, _) in exp.records.items():
+                kept = gens % every == 0
+                mgr.save_record(name, gens[kept], {k: v[kept] for k, v in recorded[name].items()})
             step += n
 
             if samples and step % samples["every"] == 0:
@@ -129,8 +129,7 @@ def run_one(config: dict, run_dir: Path, smoke: bool = False):
                 mgr.save_checkpoint(step, state)
             if time.time() - last_print > 10 or step == train_steps:
                 last_print = time.time()
-                summary = " | ".join(f"{k} {float(metrics[k][-1]):.4g}" for k in
-                                     ("coverage", "qd_score", "best_fitness") if k in metrics)
+                summary = " | ".join(f"{k} {v:.4g}" for k, v in last.items())   # last computed values
                 print(f"gen {step:>7d}/{train_steps} | {summary} | {(step - start) / (last_print - t0):.2f} gen/s",
                       flush=True)
 
@@ -150,7 +149,7 @@ def smoke_test(combos):
         for i, (name, config, _) in enumerate(combos):
             print(f"[smoke] combo {i + 1}/{len(combos)}: {name or '(no sweep)'}")
             config.update({**SMOKE_OVERRIDES, "seed": 0})
-            for s in ("samples", "evaluation"):
+            for s in ("samples", "population", "evaluation"):
                 if config.get(s):
                     config[s] = {**config[s], "every": 1}
             run_one(config, Path(tmp) / f"combo_{i}", smoke=True)

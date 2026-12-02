@@ -8,7 +8,9 @@ ckpts/
 ntbks/
 data/
 plots/
-logs/
+# SLURM job logs
+logs/*
+!logs/.gitkeep
 
 # C extensions
 *.so

@@ -8,6 +8,8 @@ Run directory layout (one seed of one sweep combo):
         metrics.jsonl            one JSON object per logged generation: {"step": ..., "<metric>": ...}
         ckpts/gen-<G>.eqx        full TrainState, last `keep_last`
         samples/gen-<G>.eqx      TrainState whose repertoire is a small sample, all kept
+        population/gen-<G>.npz   whole population, compressed (src/qd/record.py); one file per chunk,
+        genealogy/gen-<G>.npz    parent niche of every newborn; G = last generation of the chunk
 
 `step` / `<G>` = number of generations done (gen-0 = initial repertoire).
 Read runs back with `src.experiment.load_run`.
@@ -24,7 +26,8 @@ import jax.random as jr
 import numpy as np
 import yaml
 
-_GEN_RE = re.compile(r"gen-(\d+)\.eqx$")
+_GEN_RE = re.compile(r"gen-(\d+)\.(?:eqx|npz)$")
+RECORDS = ("population", "genealogy")
 
 
 # ---------------------------------------------------------------------------
@@ -91,8 +94,20 @@ def load_tree(path: Path, like: Any) -> Any:
 
 
 def saved_gens(folder: Path) -> list[int]:
-    """Sorted generations available in a ckpts/ or samples/ folder."""
-    return sorted(int(m.group(1)) for m in (_GEN_RE.search(p.name) for p in folder.glob("gen-*.eqx")) if m)
+    """Sorted generations available in a ckpts/, samples/, population/ or genealogy/ folder."""
+    return sorted(int(m.group(1)) for m in (_GEN_RE.search(p.name) for p in folder.glob("gen-*")) if m)
+
+
+def read_records(folder: Path) -> dict[str, np.ndarray]:
+    """Concatenate the files of a population/ or genealogy/ folder along time."""
+    gens = saved_gens(folder)
+    if not gens:
+        raise FileNotFoundError(f"No records in {folder}.")
+    chunks = []
+    for g in gens:
+        with np.load(folder / f"gen-{g}.npz") as f:
+            chunks.append({k: f[k] for k in f.files})
+    return {k: np.concatenate([c[k] for c in chunks]) for k in chunks[0]}
 
 
 def read_metrics(run_dir: str | Path) -> list[dict[str, Any]]:
@@ -146,7 +161,7 @@ class ExperimentManager:
         self._metrics_file.flush()
     # ---
     def truncate(self, step: int):
-        """Drop metrics and samples logged after generation `step` (they are about to be redone)."""
+        """Drop metrics, samples and records logged after generation `step` (they are about to be redone)."""
         self._metrics_file.close()
         path = self.dir / "metrics.jsonl"
         kept = []
@@ -161,6 +176,10 @@ class ExperimentManager:
         for g in saved_gens(self.samples_dir):
             if g > step:
                 (self.samples_dir / f"gen-{g}.eqx").unlink()
+        for name in RECORDS:   # a checkpoint is always at the end of a chunk: whole files to drop
+            for g in saved_gens(self.dir / name):
+                if g > step:
+                    (self.dir / name / f"gen-{g}.npz").unlink()
     # ---
     def save_checkpoint(self, step: int, state: Any):
         save_tree(self.ckpt_dir / f"gen-{step}.eqx", state)
@@ -170,6 +189,18 @@ class ExperimentManager:
     # ---
     def save_sample(self, step: int, sample: Any):
         save_tree(self.samples_dir / f"gen-{step}.eqx", sample)
+    # ---
+    def save_record(self, name: str, gens: np.ndarray, record: dict[str, np.ndarray]):
+        """Rows of a record for the generations `gens` (arrays with leading axis len(gens))."""
+        if len(gens) == 0:
+            return
+        folder = self.dir / name
+        folder.mkdir(exist_ok=True)
+        path = folder / f"gen-{gens[-1]}.npz"
+        tmp = path.with_name(path.name + ".tmp")
+        with open(tmp, "wb") as f:
+            np.savez_compressed(f, gens=gens, **record)
+        tmp.replace(path)
     # ---
     def close(self):
         self._metrics_file.close()

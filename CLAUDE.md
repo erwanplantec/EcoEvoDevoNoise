@@ -12,6 +12,7 @@ Research codebase for studying Quality-Diverse (QD) evolutionary algorithms with
 ```bash
 uv sync
 ```
+jax is pinned to 0.11.2 everywhere: with CUDA 12 on Linux, with `jax-graft` (experimental Metal backend, the default device there; `JAX_PLATFORMS=cpu` to use the CPU) on Apple silicon. Intel Macs are not supported (no jaxlib build). `src/jax_compat.py` restores what kheperax needs from older jax versions.
 
 **Run an experiment** (one config = one experiment: every sweep combo × every seed of the config):
 ```bash
@@ -23,6 +24,12 @@ uv run python -m scripts.run_experiment configs/<xx>/<cfg>.yml
 - `--smoke` — 2 generations of every combo + checkpoint reload in a temp folder; run it before launching
 
 Finished runs are skipped and interrupted ones resume from their last checkpoint. Re-run the same command to add seeds or sweep values, or to extend runs (higher `train_steps`). Any other config change on an existing run is refused.
+
+**Submit on the cluster** (SLURM, ssh host `real`; one job array over all combos × seeds, from the login node of a clone with the code pulled):
+```bash
+uv run python -m scripts.submit configs/<xx>/<cfg>.yml [--seeds 0-4] [--dry-run] [--per-gpu K] [--max-queued N] [--time=01:00:00 ...]
+```
+`scripts/run_experiment.sbatch` is the only SLURM script, shared by all configs (defaults: 1 GPU, 8 CPUs, 32G, 4h); unknown options go to sbatch as `--option=value`. Logs in `logs/`. Resubmitting resumes / skips runs. `src/config.py` must stay free of JAX imports (used on the login node).
 
 **Dev run on CPU** (`configs/dev.yml`, a few seconds per run, writes to `data/dev/`):
 ```bash
@@ -121,8 +128,8 @@ mutation:
 
 seeds: "0-9"            # seeds to run (default "0")
 
-logging:                # metrics.jsonl
-  every: 1              # generations between rows
+logging:                # repertoire metrics (src/qd/metrics.py)
+  every: 1              # generations between computations
   chunk_size: 100       # max generations per jitted call
 
 checkpoints:            # full TrainState (also always saved at the end)
@@ -133,7 +140,13 @@ samples:                # small sampled repertoires, all kept (absent = off)
   every: 100            # generations between samples (gen 0 is saved too)
   size: 16              # individuals, drawn by repertoire.select
 
-evaluation:             # developmental/mutational distribution metrics (~220 columns)
+population:             # every occupant, genotypes randomly projected (absent = off)
+  every: 10
+  projection_dim: 128
+
+genealogy: true         # parent niche of every newborn, every generation (default false; not with `ga`)
+
+evaluation:             # developmental (d:) / mutational (m:) distribution metrics (src/qd/evaluation.py)
   every: 100            # default 1
   sample_size: 32       # genotypes sampled per evaluation (0 or absent = skip)
   K: 64                 # evals per sampled genotype for distribution estimation
@@ -158,14 +171,15 @@ sweep_on:               # optional: mirrors the config; grid product of all the 
 # sweep_exclude: [{mutation: {sigma_zero: 0.05}, policy: {sigma: 0.0}}]   # drop combos
 ```
 
-Any entry can be swept (`src/sweep.py`). Unknown top-level keys, and unknown keys in `logging` / `checkpoints` / `samples` / `evaluation`, are errors.
+Any entry can be swept (`src/sweep.py`). Unknown top-level keys, and unknown keys in `logging` / `checkpoints` / `samples` / `population` / `evaluation`, are errors.
 
 ### Logging and data
 
 `src/log.py` (`ExperimentManager`): plain files only, no external service. `configs/<xx>/<cfg>.yml` writes to `data/<xx>/<cfg>/[<combo>/]seed_<N>/`:
 - `config.yaml` (resolved config), `git.yaml` + `git.diff` (code provenance)
-- `metrics.jsonl` — one row per logged generation
+- `metrics.jsonl` — one row per generation where something was computed (`logging.every`, `evaluation.every`); columns not computed at that generation are absent
 - `ckpts/gen-<G>.eqx`, `samples/gen-<G>.eqx` — `step` / G = generations done, 0 = initial repertoire
+- `population/gen-<G>.npz`, `genealogy/gen-<G>.npz` — records of the whole repertoire, one file per chunk (format: `src/qd/record.py`); computed inside the scan, read with `run.population` / `run.genealogy`; `src/analysis/genealogy.py` traces ancestors
 - `repertoire_fitness.png` — final repertoire
 
 Sweeps also write `data/<xx>/<cfg>/sweep.yaml`. Checkpoints hold only arrays (Equinox serialisation): the structure is rebuilt from `config.yaml`, so changing constructor defaults changes how old runs are rebuilt. Read runs with:
