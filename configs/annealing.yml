@@ -81,4 +81,4 @@ evaluation:              # developmental / mutational distributions
 
 sweep_on:                # written with a dot: YAML reads 4e-7 as a string
   mutation:
-    decay: [0.0, 4.0e-7, 8.0e-7, 1.6e-6, 4.0e-6, 8.0e-6]   # 0 = constant sigma; 8e-7 reaches sigma_min at ~100k steps
+    decay: [0.0, 1.0e-4, 5.0e-5, 1.0e-5, 5.0e-6, 1.0e-6]   # 0 = constant sigma; 8e-7 reaches sigma_min at ~100k steps
