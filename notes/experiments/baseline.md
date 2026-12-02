@@ -2,9 +2,9 @@
 
 - **Config:** `configs/baseline.yml`
 - **Data:** `data/baseline/`
-- **Commit / jobs:** _on launch_
+- **Commit / jobs:** `e6ad005` · job `10004` on `real` (seeds 0-9)
 - **Dates:** created 2026-12-02
-- **Status:** planned
+- **Status:** running
 - **Parent:** none. Redo of the old W&B group `9lkotdaj` (May 2026), with the ageing fix
 
 ## Objective
