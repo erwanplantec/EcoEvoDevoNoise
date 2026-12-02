@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EcoEvoDevoNoise · experiments</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- run browser: folders on the left, preview of the selected folder / run on the right -->
+  <div id="browser">
+    <header>
+      <nav id="crumbs"></nav>
+      <input id="bfilter" type="search" placeholder="Filter…  ( / )">
+      <select id="bsort" title="Sort"></select>
+      <button id="brefresh" title="Rescan the data folder (r)">⟳</button>
+    </header>
+    <div id="bbody">
+      <ul id="blist"></ul>
+      <section id="bpreview"></section>
+    </div>
+  </div>
+
+  <!-- explorer: samples of a loaded run on the partition of the descriptor space -->
+  <div id="explorer" class="hidden">
+    <header>
+      <button id="xback" title="Back to the runs (esc)">←</button>
+      <b id="xname"></b>
+      <span id="xinfo" class="muted"></span>
+    </header>
+    <div id="xbody">
+      <main id="stage">
+        <div id="xmapbox"><canvas id="xmap"></canvas><div id="xtip" class="tip hidden"></div><div id="xmsg" class="muted hidden"></div></div>
+        <div id="xtime">
+          <button id="xprev" title="Previous sample (←)">‹</button>
+          <input id="xslider" type="range" min="0" max="0" value="0" aria-label="generation">
+          <button id="xnext" title="Next sample (→)">›</button>
+          <output id="xgen"></output>
+        </div>
+      </main>
+      <aside id="panel">
+        <label title="Number of consecutive samples shown, from the generation of the slider">Window
+          <input id="xwindow" type="number" min="1" step="1" value="1"> <span id="xspan"></span></label>
+        <label>Colour <select id="xcolor">
+          <option value="fitness">fitness</option><option value="age">age</option>
+          <option value="generation">lineage depth</option><option value="gen">sample generation</option><option value="">none</option></select></label>
+        <div id="xscale"><div></div><span></span><span></span></div>
+        <label><input id="xcells" type="checkbox" checked> partition</label>
+        <label><input id="xwalls" type="checkbox" checked> maze</label>
+        <section id="xsel" class="hidden">
+          <h3>Selected individual <button id="xunselect" title="Unselect (esc)">✕</button></h3>
+          <div id="xseldetails" class="rows"></div>
+          <label title="The genotype developed and evaluated several times"><input id="xshowd" type="checkbox">
+            <i class="dot d"></i> developmental distribution</label>
+          <label title="Mutants of the genotype, each developed and evaluated once"><input id="xshowm" type="checkbox">
+            <i class="dot m"></i> mutational distribution</label>
+          <label title="For each distribution">Samples <input id="xn" type="number" min="1" max="4096" step="1" value="64"></label>
+          <div id="xdist" class="small muted"></div>
+        </section>
+        <p id="xsample" class="muted small"></p>
+        <p class="muted small">Dots: descriptors. Hover one for its details, click to select it. <kbd>←</kbd> <kbd>→</kbd> previous / next
+          sample (with <kbd>shift</kbd>: 10), <kbd>home</kbd> <kbd>end</kbd> first / last.</p>
+      </aside>
+    </div>
+  </div>
+  <script src="/static/app.js"></script>
+  <script src="/static/explorer.js"></script>
+</body>
+</html>

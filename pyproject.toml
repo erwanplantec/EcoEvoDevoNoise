@@ -44,3 +44,9 @@ plotting = [
 notebooks = [
     "ipykernel>=7.1.0",
 ]
+
+[dependency-groups]
+webui = [
+    "fastapi>=0.165.0",
+    "uvicorn[standard]>=0.55.0",
+]

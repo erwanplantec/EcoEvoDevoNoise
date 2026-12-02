@@ -1,7 +1,6 @@
-# Baseline: the reference run every other experiment starts from.
-# Note: notes/experiments/baseline.md
-# Settings of the old W&B group 9lkotdaj, except max_age (4 -> 5, see the note); constructor defaults that matter are written out so
-# that a later change of default cannot silently change the baseline.
+# Effect of the map: the baseline on other Kheperax mazes.
+# Note: notes/experiments/maps.md
+# Everything except task.map is identical to configs/baseline.yml.
 N: 4096                  # offspring per generation
 K: 1                     # one development / rollout per offspring
 train_steps: 15_000
@@ -75,6 +74,6 @@ evaluation:              # developmental / mutational distributions
   sample_size: 32
   K: 64
 
-sweep-on:
+sweep_on:
   task:
     map: ["empty", "snake", "pointmaze"]

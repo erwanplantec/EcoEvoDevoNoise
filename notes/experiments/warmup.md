@@ -2,9 +2,9 @@
 
 - **Config:** `configs/warmup.yml`
 - **Data:** `data/warmup/warmup=<W>/`
-- **Commit / jobs:** _on launch_
+- **Commit / jobs:** `f6a1d50` · job `10037` on `real` (seeds 0-9)
 - **Dates:** created 2026-12-02
-- **Status:** planned
+- **Status:** running
 - **Parent:** [baseline](baseline.md): only the warmup length changes
 
 ## Objective
@@ -21,12 +21,11 @@ evolution does afterwards.
 ## Protocol
 
 - **Setup:** identical to the baseline except `intervention.warmup`.
-- **Swept:** `intervention.warmup` → 0, 100, 500, 1000, 2000, 4000. 6 combos × 10 seeds (`--seeds 0-9`) = 60 runs.
+- **Swept:** `intervention.warmup` → 500, 1000, 2000, 4000. 4 combos × 10 seeds (`--seeds 0-9`) = 40 runs.
 - **Saved:** as in the baseline (population every 10 generations, parentage at every generation, 32 full
   individuals every 100, metrics and evaluation every 10, last checkpoint).
 - **Fixed choices and why:**
   - 15,000 generations for all: the longest warmup leaves 11,000 generations after the opening.
-  - 0 is the control without any confinement (the initial repertoire is never restricted, at any warmup).
   - 500 repeats the baseline, so that all the conditions come from the same config.
   - Same seed = same random keys across conditions: runs with the same seed start from the same initial population.
 - **Metrics:** those of the baseline, compared both at equal generation and at equal time since the opening

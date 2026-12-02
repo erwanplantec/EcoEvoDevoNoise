@@ -52,6 +52,12 @@ Results are cached in `<run>/metrics.pkl` (not to be confused with `metrics.json
 uv run python -m scripts.compare data/<xx>/<cfg> [...] [--metrics METRIC ...] [--out_dir PATH]
 ```
 
+**Browse experiments** (local web page, read only; needs no extra install step):
+```bash
+uv run --group webui python webui/server.py [--data data] [--port 8000]
+```
+`webui/server.py` (FastAPI) serves the runs of `data/` as JSON, `webui/static/` is the page (plain JS, no build step): status, metric curves per run / condition, saved data, config, note. "Explore samples" on a run page loads the run (`webui/explorer.py`, JAX on CPU) and shows the descriptors of each saved sample on the CVT partition and the maze, with a generation slider; clicking an individual shows its developmental / mutational distributions (functions of `src/qd/evaluation.py`). Headline metrics: `HEADLINE` in `server.py`. Old W&B groups are not listed.
+
 ## Experiment notes
 
 `notes/experiments/`: one note per experiment at the path of its config (`configs/<xx>/<cfg>.yml` → `notes/experiments/<xx>/<cfg>.md`), from `TEMPLATE.md`; index table in `README.md`. Write objective, hypotheses and protocol when creating the config; add commit / job id / seeds on launch; fill Results and Discussion when the runs are done, and update the index.
