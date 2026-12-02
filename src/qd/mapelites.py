@@ -187,7 +187,7 @@ class MapElitesRepertoire(Repertoire):
                                          batch_of_parents_infos)
         
         new_ages = jnp.where(~jnp.isinf(new_fitnesses), (self.genotype_infos.age+1).at[batch_of_indices].set(1), 0)
-        new_fitnesses = jnp.where(self.genotype_infos.age>self.max_age, -jnp.inf, new_fitnesses)
+        new_fitnesses = jnp.where(new_ages>self.max_age, -jnp.inf, new_fitnesses) # new_ages: newborns (age 1) are spared
         new_fitnesses = jnp.where(jr.bernoulli(k3, self.extinction_probability, new_fitnesses.shape), -jnp.inf, new_fitnesses)
 
         new_genotype_infos = GenotypeInfos(generation=self.genotype_infos.generation.at[batch_of_indices].set(batch_of_parents_infos.infos.generation+1),
