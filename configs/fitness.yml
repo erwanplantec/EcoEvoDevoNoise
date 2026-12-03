@@ -75,6 +75,6 @@ evaluation:              # developmental / mutational distributions
   sample_size: 32
   K: 64
 
-sweep-on:
+sweep_on:
   task:
     fitness: ["rand_normal", "target", "rand_lognormal", "flat"]
