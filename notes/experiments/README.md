@@ -23,6 +23,6 @@ Ideas not yet designed get a short note with status `todo` (objective, question,
 | [baseline](baseline.md) | running | Reference run (settings of the old group `9lkotdaj` + ageing fix): coverage, H(d), H(m) over time | |
 | [baseline_short](baseline_short.md) | running | Baseline over 5k generations, samples and population saved at every generation | |
 | [warmup](warmup.md) | running | Does the length of the confinement before the opening change coverage, H(d), H(m) and lineages? | |
-| [maps](maps.md) | planned | Do coverage, H(d), H(m) and lineages depend on the maze? | |
+| [maps](maps.md) | planned | Do coverage, H(d), H(m) and lineages depend on the maze (and its quad version)? | |
 | [epigenetic_noise](epigenetic_noise.md) | running | Does the amplitude of developmental noise change coverage, H(d), H(m) and lineages? | |
-| [annealing](annealing.md) | planned | Does the decay rate of the mutation size change coverage, H(d), H(m) and lineages over 100k generations? | |
+| [annealing](annealing.md) | running | Does the decay rate of the mutation size change coverage, H(d), H(m) and lineages over 100k generations? | |

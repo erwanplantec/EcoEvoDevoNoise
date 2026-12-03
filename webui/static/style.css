@@ -100,17 +100,26 @@ tr.link:hover td { background: var(--surface-2); }
 #xbody { flex: 1; min-height: 0; display: flex; }
 #stage { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
 #xmapbox { position: relative; flex: 1; min-height: 0; }
-#xmap { position: absolute; inset: 0; width: 100%; height: 100%; }
+#xviewbar { display: flex; justify-content: center; padding: 10px 16px 0; }
+#xview button { padding: 4px 18px; }
+#xview button:disabled { opacity: 0.4; cursor: not-allowed; }
+#xmap, #xtree { position: absolute; inset: 0; width: 100%; height: 100%; }
+#xtree { cursor: grab; touch-action: none; }
+#xtree:active { cursor: grabbing; }
+#tlabels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#tlabels span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; color: var(--muted); font: 11px var(--mono); }
 #xmsg { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg); padding: 20px; }
 #xtime { display: flex; gap: 8px; align-items: center; padding: 10px 16px 14px; max-width: 900px; width: 100%; margin: 0 auto; }
 #xslider { flex: 1; min-width: 0; padding: 0; border: none; background: none; accent-color: var(--accent); }
 #xgen { font-family: var(--mono); width: 150px; text-align: right; }
-#panel { width: 260px; flex: none; overflow-y: auto; border-left: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+#panel { width: 260px; flex: none; overflow-y: auto; border-left: 1px solid var(--line); padding: 14px; }
+.ctl { display: flex; flex-direction: column; gap: 10px; }
+#tsize { width: 120px; padding: 0; border: none; background: none; accent-color: var(--accent); vertical-align: middle; }
 #panel label { color: var(--muted); }
 #xwindow, #xn { width: 70px; }
-#xsel { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-#xsel h3 { margin: 0; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
-#xsel h3 button { padding: 1px 6px; }
+.selbox { border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.selbox h3 { margin: 0; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+.selbox h3 button { padding: 1px 6px; }
 .rows div { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; }
 .rows span { color: var(--muted); }
 .rows b { font-family: var(--mono); font-weight: 500; }
@@ -118,5 +127,5 @@ tr.link:hover td { background: var(--surface-2); }
 .dot.d { background: #008fd5; }   /* fivethirtyeight, as DIST in explorer.js */
 .dot.m { background: #fc4f30; }
 #panel p { margin: 0; }
-#xscale { display: flex; flex-wrap: wrap; justify-content: space-between; font: 11px var(--mono); color: var(--muted); }
-#xscale div { width: 100%; height: 8px; border-radius: 4px; margin-bottom: 3px; }
+.scale { display: flex; flex-wrap: wrap; justify-content: space-between; font: 11px var(--mono); color: var(--muted); }
+.scale div { width: 100%; height: 8px; border-radius: 4px; margin-bottom: 3px; }

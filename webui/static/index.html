@@ -22,7 +22,7 @@
     </div>
   </div>
 
-  <!-- explorer: samples of a loaded run on the partition of the descriptor space -->
+  <!-- explorer: a loaded run, as samples on the partition of the descriptor space or as a tree in genotype space -->
   <div id="explorer" class="hidden">
     <header>
       <button id="xback" title="Back to the runs (esc)">←</button>
@@ -31,7 +31,9 @@
     </header>
     <div id="xbody">
       <main id="stage">
-        <div id="xmapbox"><canvas id="xmap"></canvas><div id="xtip" class="tip hidden"></div><div id="xmsg" class="muted hidden"></div></div>
+        <div id="xviewbar"><div id="xview" class="seg" role="group" aria-label="view">
+          <button data-v="map" title="Samples on the map (t)">Map</button><button data-v="tree">Tree</button></div></div>
+        <div id="xmapbox"><canvas id="xmap"></canvas><canvas id="xtree" class="hidden"></canvas><div id="tlabels" class="hidden"></div><div id="xtip" class="tip hidden"></div><div id="xmsg" class="muted hidden"></div></div>
         <div id="xtime">
           <button id="xprev" title="Previous sample (←)">‹</button>
           <input id="xslider" type="range" min="0" max="0" value="0" aria-label="generation">
@@ -40,15 +42,37 @@
         </div>
       </main>
       <aside id="panel">
+        <div id="treectl" class="ctl hidden">
+          <label title="The PCs have the same scale">Axes <select id="taxes">
+            <option value="pc1,pc2,gen">PC1, PC2, generation</option><option value="pc1,pc2,pc3">PC1, PC2, PC3</option></select></label>
+          <label title="Scale from the 1st to the 99th percentile, except for generations">Colour <select id="tcolor">
+            <option value="gen">generation</option><option value="fitness">fitness</option><option value="age">age</option>
+            <option value="d0">descriptor 1</option><option value="d1">descriptor 2</option><option value="">none</option></select></label>
+          <div id="tscale" class="scale"><div></div><span></span><span></span></div>
+          <label>Point size <input id="tsize" type="range" min="1" max="10" step="0.5" value="3"></label>
+          <button id="treset" title="Also: double click">Reset the camera</button>
+          <section id="tsel" class="selbox hidden">
+            <h3>Selected point <button id="tunselect" title="Unselect (esc)">✕</button></h3>
+            <div id="tseldetails" class="rows"></div>
+            <h3 title="Among the 10 samples nearest in time, the individual whose projected genotype is the closest. Median distance: to all the individuals of these samples, for comparison.">Closest sampled individual</h3>
+            <div id="tnear" class="rows"></div>
+            <button id="tshow" class="primary hidden" title="Select it on the map, to see its developmental and mutational distributions">Show on the map</button>
+          </section>
+          <p id="tinfo" class="muted small"></p>
+          <p class="muted small">PCA of the randomly projected genotypes; in brackets, the share of their variance. Drag to rotate, scroll to
+            zoom, <kbd>shift</kbd> + drag to move, hover a point for its details, click it to find the closest sampled individual. The slider sets the last generation shown.
+            <kbd>t</kbd> map / tree.</p>
+        </div>
+        <div id="mapctl" class="ctl">
         <label title="Number of consecutive samples shown, from the generation of the slider">Window
           <input id="xwindow" type="number" min="1" step="1" value="1"> <span id="xspan"></span></label>
         <label>Colour <select id="xcolor">
           <option value="fitness">fitness</option><option value="age">age</option>
           <option value="generation">lineage depth</option><option value="gen">sample generation</option><option value="">none</option></select></label>
-        <div id="xscale"><div></div><span></span><span></span></div>
+        <div id="xscale" class="scale"><div></div><span></span><span></span></div>
         <label><input id="xcells" type="checkbox" checked> partition</label>
         <label><input id="xwalls" type="checkbox" checked> maze</label>
-        <section id="xsel" class="hidden">
+        <section id="xsel" class="selbox hidden">
           <h3>Selected individual <button id="xunselect" title="Unselect (esc)">✕</button></h3>
           <div id="xseldetails" class="rows"></div>
           <label title="The genotype developed and evaluated several times"><input id="xshowd" type="checkbox">
@@ -60,11 +84,13 @@
         </section>
         <p id="xsample" class="muted small"></p>
         <p class="muted small">Dots: descriptors. Hover one for its details, click to select it. <kbd>←</kbd> <kbd>→</kbd> previous / next
-          sample (with <kbd>shift</kbd>: 10), <kbd>home</kbd> <kbd>end</kbd> first / last.</p>
+          sample (with <kbd>shift</kbd>: 10), <kbd>home</kbd> <kbd>end</kbd> first / last, <kbd>t</kbd> map / tree.</p>
+        </div>
       </aside>
     </div>
   </div>
   <script src="/static/app.js"></script>
   <script src="/static/explorer.js"></script>
+  <script src="/static/tree.js"></script>
 </body>
 </html>

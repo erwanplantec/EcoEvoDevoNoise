@@ -1,19 +1,38 @@
 // Explorer: the descriptors of the samples of a run, generation by generation (data from webui/explorer.py).
+// Two views: the samples on the map (this file) and the tree (tree.js).
 // Loaded after app.js, whose helpers it uses ($, api, esc, num, plural, readHash).
 "use strict";
 const RAMP = ["#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7", "#cce3fd"];   // low -> high, dark surface
 const PLAIN = "#338ced";
-const ex = { path: null, run: null, dots: [], cache: new Map(), i: 0, busy: false, hover: null, load: 0, sel: null, dist: {} };
+const ex = { view: "map", msg: "", want: null,   // want: { gen, index } to select once its sample is loaded
+   path: null, run: null, dots: [], cache: new Map(), i: 0, busy: false, hover: null, load: 0, sel: null, dist: {} };
 
-function message(text) { $("xmsg").textContent = text || ""; $("xmsg").classList.toggle("hidden", !text); }
+function message(text) { ex.msg = text; showMessage(); }
+function showMessage() {   // about the run, else about its tree
+  const text = ex.msg || (ex.view === "tree" && ex.run?.tree?.msg) || "";
+  $("xmsg").textContent = text; $("xmsg").classList.toggle("hidden", !text);
+}
 
-async function openExplorer(path, gen) {
+// --- views ---------------------------------------------------------------------
+function setView(view) {
+  ex.view = view === "tree" ? "tree" : "map";
+  for (const b of $("xview").children) { b.classList.toggle("on", b.dataset.v === ex.view); b.setAttribute("aria-pressed", b.dataset.v === ex.view); }
+  for (const id of ["xmap", "mapctl"]) $(id).classList.toggle("hidden", ex.view !== "map");
+  for (const id of ["xtree", "tlabels", "treectl"]) $(id).classList.toggle("hidden", ex.view !== "tree");
+  if (ex.view === "tree" && tr.back) { if (ex.i === tr.back.to) ex.i = tr.back.from; tr.back = null; }   // as it was before "Show on the map"
+  ex.hover = null; tr.hover = null; $("xtip").classList.add("hidden");
+  showMessage();
+  goTo(ex.i);
+}
+$("xview").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { b.blur(); setView(b.dataset.v); } });
+
+async function openExplorer(path, gen, view) {
   const id = ++ex.load;
   if (ex.path !== path || !ex.run || gen === "last") {   // "last": opened from the browser, a run that trains has new samples
     Object.assign(ex, { path, run: null, dots: [], hover: null, cache: new Map() });
     $("xname").textContent = path; $("xinfo").textContent = ""; $("xgen").textContent = ""; $("xsample").textContent = "";
     $("xtip").classList.add("hidden");
-    select(null);
+    ex.want = null; select(null); selectPoint(null);
     message("Loading the run… (a few seconds)");
     let run;
     try { run = await api("explore", { path }); } catch (e) { if (id === ex.load) message(`Cannot load this run: ${e.message}`); return; }
@@ -24,8 +43,11 @@ async function openExplorer(path, gen) {
     $("xwalls").parentElement.classList.toggle("hidden", !run.maze);
     message("");
   }
-  const k = ex.run.gens.indexOf(Number(gen));
-  goTo(k < 0 ? ex.run.gens.length - 1 : k);
+  const k = ex.run.gens.indexOf(Number(gen)), tree = $("xview").querySelector("[data-v=tree]");
+  tree.disabled = !ex.run.population;
+  tree.title = ex.run.population ? "Population over the generations, in genotype space (t)" : "This run has no population record";
+  ex.i = k < 0 ? ex.run.gens.length - 1 : k;
+  setView(ex.run.population ? view : "map");
 }
 
 // --- generation ----------------------------------------------------------------
@@ -34,12 +56,13 @@ function goTo(i) {
   ex.i = Math.max(0, Math.min(ex.run.gens.length - 1, i));
   const gen = ex.run.gens[ex.i], end = windowGens().at(-1);
   $("xslider").value = ex.i;
-  $("xgen").textContent = `gen ${gen}${end > gen ? `–${end}` : ""}`;
+  $("xgen").textContent = ex.view === "tree" ? `gen ≤ ${gen}` : `gen ${gen}${end > gen ? `–${end}` : ""}`;
   $("xspan").textContent = windowSize() > 1 ? "samples" : "sample";
   if (ex.sel && !windowGens().includes(ex.sel.gen)) select(null);   // no longer shown
+  if (ex.want && !windowGens().includes(ex.want.gen)) ex.want = null;
   clearTimeout(ex.hashTimer);   // browsers limit the rate of replaceState
-  ex.hashTimer = setTimeout(() => { if (readHash().gen !== undefined && readHash().path === ex.path) history.replaceState(null, "", `#${encodeURIComponent(ex.path)}@${gen}`); }, 200);
-  fetchSamples();
+  ex.hashTimer = setTimeout(() => { if (readHash().gen !== undefined && readHash().path === ex.path) history.replaceState(null, "", `#${encodeURIComponent(ex.path)}@${gen}${ex.view === "tree" ? "@tree" : ""}`); }, 200);
+  if (ex.view === "tree") showTree(); else fetchSamples();
 }
 // Samples shown: `window` consecutive ones from the slider's (fewer at the end of the run).
 const windowSize = () => Math.max(1, Math.floor(Number($("xwindow").value)) || 1);
@@ -68,6 +91,8 @@ function showSamples(gens) {
   ex.dots = got.flatMap((s) => s.individuals.map((d) => ({ ...d, gen: s.gen })));   // later generations on top
   ex.hover = null;
   $("xtip").classList.add("hidden");
+  const want = ex.want && ex.dots.find((d) => d.gen === ex.want.gen && d.index === ex.want.index);
+  if (want) { ex.want = null; select(want); }
   const drawn = got.reduce((a, s) => a + s.drawn, 0);
   $("xsample").textContent = (gens.length > 1 ? `Generations ${gens[0]} to ${gens.at(-1)}, ${gens.length} samples` : `Generation ${gens[0]}`) +
     (got.length < gens.length ? ` (${got.length} loaded…)` : "") + ": " +
@@ -83,16 +108,17 @@ function mapGeom() {
   const x0 = (W - size) / 2, y0 = (H - size) / 2;
   return { W, H, size, x0, y0, X: (x) => x0 + x * size, Y: (y) => y0 + (1 - y) * size };
 }
+const hexRgb = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
+const RAMP_RGB = RAMP.map(hexRgb);
+function rampColor(x) {   // x in [0, 1] (clipped) -> [r, g, b]
+  const t = Math.max(0, Math.min(1, x)) * (RAMP.length - 1), k = Math.min(RAMP.length - 2, Math.floor(t));
+  return RAMP_RGB[k].map((a, j) => Math.round(a + (t - k) * (RAMP_RGB[k + 1][j] - a)));
+}
 function colorScale() {   // colours over the range of the dots shown
   const key = $("xcolor").value, dots = ex.dots;
   let lo = Infinity, hi = -Infinity;
   for (const d of dots) { lo = Math.min(lo, d[key]); hi = Math.max(hi, d[key]); }
-  const rgb = RAMP.map((h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)));
-  return { key, lo, hi, color: (d) => {
-    if (!key) return PLAIN;
-    const t = (hi > lo ? (d[key] - lo) / (hi - lo) : 1) * (RAMP.length - 1), k = Math.min(RAMP.length - 2, Math.floor(t));
-    return `rgb(${rgb[k].map((a, j) => Math.round(a + (t - k) * (rgb[k + 1][j] - a))).join(",")})`;
-  } };
+  return { key, lo, hi, color: (d) => key ? `rgb(${rampColor(hi > lo ? (d[key] - lo) / (hi - lo) : 1).join(",")})` : PLAIN };
 }
 function drawMap() {
   const cv = $("xmap"), run = ex.run; if (!run || !cv.clientWidth) return;
@@ -230,8 +256,11 @@ $("xmap").addEventListener("mouseleave", () => { ex.hover = null; $("xtip").clas
 function explorerKey(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target.matches("input[type=number]")) { if (e.key === "Escape" || e.key === "Enter") e.target.blur(); return; }
-  if (e.key === "Escape") return ex.sel ? select(null) : $("xback").click();
+  if (e.key === "Escape" && ex.view === "tree" && tr.sel) return selectPoint(null);
+  if (e.key === "Escape") return ex.sel && ex.view === "map" ? select(null) : $("xback").click();
   if (e.target.matches("select")) return;
+  if (e.key === "t" && ex.run?.population) return setView(ex.view === "tree" ? "map" : "tree");
+  if (e.target.id === "tsize") return;
   const move = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity }[e.key];
   if (move === undefined) return;
   e.preventDefault();   // the slider would move too

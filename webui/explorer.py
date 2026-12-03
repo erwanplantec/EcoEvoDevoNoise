@@ -1,10 +1,11 @@
-"""Loading a run to explore its samples (used by server.py; the only part of the web UI that runs JAX).
+"""Loading a run to explore its samples and its population (used by server.py; the only part of the web UI that runs JAX).
 
 The experiment is rebuilt from the config of the run (src/experiment.py, a few seconds), then each sample
 takes a few milliseconds. The last `MAX_RUNS` runs stay in memory. Runs on the CPU unless JAX_PLATFORMS is set.
 """
-import os, threading
+import base64, os, threading, zipfile
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 os.environ.setdefault("JAX_PLATFORMS", "cpu")
@@ -13,11 +14,77 @@ import jax, jax.random as jr
 import numpy as np
 
 from src.experiment import Run, load_run, make_algo
+from src.log import saved_gens
 from src.plot import get_voronoi_finite_polygons_2d
 from src.qd.evaluation import eval_developmental_distribution, eval_mutational_distribution
+from src.qd.record import project_genotypes
 
 MAX_RUNS = 4
 MAX_EVALS = 4096   # per distribution
+MAX_POINTS = 200_000   # of the tree
+NEAR_SAMPLES = 10      # sample generations searched for the closest individual of a point of the tree
+
+
+def population_pca(folder: Path, max_points: int = MAX_POINTS) -> dict:
+    """First 3 principal components of the projected genotypes of a population/ folder (src/qd/record.py).
+
+    Points: (individual alive, recorded generation) pairs, at most `max_points` drawn uniformly without
+    replacement (fixed seed), sorted by generation. The PCA is fitted on the points drawn. The columns are
+    given one after the other, as base64 of little-endian float32."""
+    files = [folder / f"gen-{g}.npz" for g in saved_gens(folder)]
+    if not files:
+        raise ValueError("this run has no population record (config section `population`)")
+
+    def read(fn):
+        def safe(*args):
+            try:
+                return fn(*args)
+            except (OSError, ValueError, EOFError, KeyError, zipfile.BadZipFile):   # truncated, deleted...
+                return None
+        return safe
+
+    @read
+    def occupied(file):
+        with np.load(file) as f:
+            return np.flatnonzero(f["occupied"])   # flat (time, niche) indices
+
+    @read
+    def rows(file, at):
+        with np.load(file) as f:
+            t, niche = np.unravel_index(at, f["occupied"].shape)
+            info = [f["gens"][t], niche, f["fitnesses"][t, niche], f["ages"][t, niche], *f["descriptors"][t, niche, :2].T]
+            return f["genotypes"][t, niche].astype(np.float32), np.stack(info, 1).astype(np.float32)
+
+    with ThreadPoolExecutor(8) as pool:
+        alive = list(pool.map(occupied, files))
+        unreadable = sum(a is None for a in alive)
+        files, alive = zip(*[(f, a) for f, a in zip(files, alive) if a is not None and len(a)] or [((), ())])
+        total = sum(map(len, alive))
+        if total < 2:
+            raise ValueError("no living individual in the population record")
+        drawn = np.arange(total)
+        if total > max_points:
+            drawn = np.sort(np.random.default_rng(0).choice(total, max_points, replace=False))
+        start = np.cumsum([0, *map(len, alive)])
+        cut = np.searchsorted(drawn, start)
+        jobs = [(f, a[drawn[i:j] - s]) for f, a, s, i, j in zip(files, alive, start, cut, cut[1:]) if j > i]
+        got = list(pool.map(lambda job: rows(*job), jobs))
+    unreadable += sum(g is None for g in got)
+    got = [g for g in got if g is not None]
+    if not got:
+        raise ValueError("unreadable population record")
+    Z, info = (np.concatenate(x) for x in zip(*got))
+    if Z.shape[1] < 3:
+        raise ValueError("needs population.projection_dim >= 3")
+    Z = Z - Z.mean(0, dtype=np.float64)
+    var, axes = np.linalg.eigh(Z.T @ Z / len(Z))   # ascending
+    var, axes = var[::-1].clip(0), axes[:, ::-1][:, :3]
+    axes = axes * np.where(axes[np.abs(axes).argmax(0), range(3)] < 0, -1, 1)   # sign: arbitrary but fixed
+    data = np.concatenate([info, Z @ axes], axis=1).astype("<f4")
+    return {"n": len(data), "total": total, "unreadable": unreadable,
+            "explained": (var[:3] / max(var.sum(), 1e-30)).tolist(),
+            "columns": ["gen", "niche", "fitness", "age", "d0", "d1", "pc1", "pc2", "pc3"],
+            "data": base64.b64encode(data.T.tobytes()).decode()}
 
 
 def task_geometry(task) -> dict | None:
@@ -38,6 +105,7 @@ class Explorer:
         self.root = root
         self.runs: OrderedDict[str, Run] = OrderedDict()
         self.lock = threading.Lock()   # requests are served by several threads: build a run only once
+        self.tree_lock = threading.Lock()
     # ---
     def get(self, rel: str) -> Run:
         with self.lock:
@@ -51,6 +119,7 @@ class Explorer:
                 run.experiment.sample_like   # build everything now
                 _, run.mutation_fn, run.centroids = make_algo(run.config)
                 run.distribution_fns = {}    # (kind, n) -> jitted function
+                run.tree = None              # (population files, population_pca of them)
                 self.runs[rel] = run
             self.runs.move_to_end(rel)
             while len(self.runs) > MAX_RUNS:
@@ -66,7 +135,51 @@ class Explorer:
         return {"path": rel, "gens": run.samples, "centroids": centroids.round(5).tolist(),
                 "cells": [vertices[r].round(5).tolist() for r in regions],
                 "maze": task_geometry(run.experiment.task), "map": run.config["task"].get("map"),
-                "train_steps": run.config["train_steps"]}
+                "train_steps": run.config["train_steps"], "population": bool(saved_gens(run.dir / "population"))}
+    # ---
+    def tree(self, rel: str) -> dict:
+        """`population_pca` of the run, computed again if files were added (a run that trains)."""
+        run = self.get(rel)
+        with self.tree_lock:
+            gens = saved_gens(run.dir / "population")
+            if run.tree is None or run.tree[0] != gens:
+                run.tree = (gens, population_pca(run.dir / "population"))
+            return run.tree[1]
+    # ---
+    def closest(self, rel: str, gen: int, niche: int) -> dict:
+        """Sampled individual closest to the occupant of `niche` at generation `gen` of the population record:
+        smallest distance between projected genotypes, among the NEAR_SAMPLES samples nearest in time.
+        `same`: it is this individual (samples hold full genotypes, the population only projections)."""
+        run = self.get(rel)
+        folder = run.dir / "population"
+        file = next((g for g in saved_gens(folder) if g >= gen), None)   # named after their last generation
+        if file is None:
+            raise FileNotFoundError(f"no population record at generation {gen}")
+        with np.load(folder / f"gen-{file}.npz") as f:
+            t = np.flatnonzero(f["gens"] == gen)
+            if not len(t) or not 0 <= niche < f["occupied"].shape[1] or not f["occupied"][t[0], niche]:
+                raise FileNotFoundError(f"no individual in niche {niche} at generation {gen} of the population record")
+            z, descriptor, fitness = (f[k][t[0], niche] for k in ("genotypes", "descriptors", "fitnesses"))
+        z, found, distances = z.astype(np.float32), [], []
+        for g in sorted(run.samples, key=lambda g: abs(g - gen))[:NEAR_SAMPLES]:
+            try:
+                r = run.load_sample(g).repertoire
+            except Exception:   # truncated file
+                continue
+            alive = np.flatnonzero(np.isfinite(r.fitnesses))
+            rows = alive[np.unique(r.niche_ids[alive], return_index=True)[1]]   # as in `sample`
+            if not len(rows):
+                continue
+            d = np.linalg.norm(np.asarray(project_genotypes(r.genotypes, len(z)))[rows] - z, axis=1)
+            same = (r.niche_ids[rows] == niche) & (r.descriptors[rows] == descriptor).all(1) & (r.fitnesses[rows] == fitness)
+            distances += d.tolist()
+            found += [(not s, float(x), abs(g - gen), g, int(i), int(r.niche_ids[i]), r.descriptors[i].astype(float).tolist())
+                      for s, x, i in zip(same, d, rows)]
+        if not found:
+            raise ValueError("no living individual in the nearest samples")
+        other, distance, _, g, index, n, bd = min(found)
+        return {"gen": g, "index": index, "niche": n, "descriptor": bd, "distance": distance, "same": not other,
+                "median": float(np.median(distances)), "candidates": len(found)}
     # ---
     def samples(self, rel: str, gens: list[int]) -> list[dict]:
         """`sample` for several generations; an unreadable file only affects its own generation."""

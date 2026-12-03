@@ -207,6 +207,14 @@ class KheperaxQDTask(Task):
             self.interface = KheperaxDirectInterface(nb_lasers=nb_lasers)
 
     #-------------------------------------------------------------------
+    @property
+    def start_descriptor(self) -> tuple[float, float]:
+        """Start position of the robot in descriptor space: (0.15, 0.15), or (0.5, 0.5) with `make_quad`
+        (the robot then starts at (0, 0), the center of the maze)."""
+        posture = self.env.kheperax_config.robot.posture
+        x, y = float(posture.x), float(posture.y)
+        return ((x + 1.0) * 0.5, (y + 1.0) * 0.5) if self.make_quad else (x, y)
+    #-------------------------------------------------------------------
     def eval(self, policy_prms: PyTree, key: jax.Array, outer_infos: PyTree|None=None):
         
         key_rollout, key_aux, key_noise = jr.split(key, 3)

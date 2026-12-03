@@ -2,9 +2,9 @@
 
 - **Config:** `configs/annealing.yml`
 - **Data:** `data/annealing/decay=<D>/`
-- **Commit / jobs:** _on launch_
+- **Commit / jobs:** `2d06254` · job `10248` on `real` (seeds 0-9)
 - **Dates:** created 2026-12-02
-- **Status:** planned
+- **Status:** running
 - **Parent:** [baseline](baseline.md): annealed mutation size instead of a constant one, 100k generations instead of 15k
 
 ## Objective
@@ -21,7 +21,7 @@ Measure how progressively reducing the mutation size, at different rates, affect
 
 - **Setup:** identical to the baseline except the mutation: `annealed`, linear,
   σ = clip(0.03 - decay × g, 1e-4, 0.03), and 100,000 generations.
-- **Swept:** `mutation.decay` → 0, 4e-7, 8e-7, 1.6e-6, 4e-6, 8e-6. 6 combos × 10 seeds (`--seeds 0-9`) = 60 runs.
+- **Swept:** `mutation.decay` → 0, 1e-6, 5e-6, 1e-5, 5e-5, 1e-4. 6 combos × 10 seeds (`--seeds 0-9`) = 60 runs.
 - **Saved:** 32 full individuals every 500 generations, evaluation every 50, last checkpoint (every 5,000). As in
   the baseline: metrics and population every 10, parentage at every generation. Roughly 1.5 GB per run (estimate).
 - **Launch:** `--time=12:00:00`. The baseline (15k generations) took 20 min to 1 h depending on the node, i.e.
@@ -31,22 +31,22 @@ Measure how progressively reducing the mutation size, at different rates, affect
     up to 15k steps) g ≈ 0.377 × step. The table below assumes that this holds under annealing and up to 100k;
     check with `avg_generation`.
   - Decay 0 is the control (constant σ = 0.03): the baseline stops at 15k generations.
-  - 8e-7 reaches the floor at the end of the run, 4e-7 halves σ, the others reach it earlier.
+  - 1e-6 anneals over most of the run; 5e-5 and 1e-4 reach the floor soon after the zone opens (step 500).
   - Mutation `warmup` 0: the decay starts at generation 0, not when the zone opens (g ≈ 185). At step 500, σ is
-    still at least 0.028 in all the conditions.
+    already 0.021 for 5e-5 and 0.011 for 1e-4 (at least 0.028 for the others).
 - **Metrics:** those of the baseline. H(m) is measured with the current (annealed) σ of each genotype, so it
   decreases with σ even if the genotypes are equally robust.
 
 ### Expected σ
 
-| decay | step 10k | step 15k | step 50k | step 100k | floor reached at step |
-|---|---|---|---|---|---|
-| 0 | 0.0300 | 0.0300 | 0.0300 | 0.0300 | never |
-| 4e-7 | 0.0285 | 0.0277 | 0.0225 | 0.0149 | after the end |
-| 8e-7 | 0.0270 | 0.0255 | 0.0149 | 0.0001 | ~99k |
-| 1.6e-6 | 0.0240 | 0.0210 | 0.0001 | 0.0001 | ~50k |
-| 4e-6 | 0.0149 | 0.0074 | 0.0001 | 0.0001 | ~20k |
-| 8e-6 | 0.0001 | 0.0001 | 0.0001 | 0.0001 | ~10k |
+| decay | step 500 | step 1k | step 5k | step 10k | step 50k | step 100k | floor reached at step |
+|---|---|---|---|---|---|---|---|
+| 0 | 0.0300 | 0.0300 | 0.0300 | 0.0300 | 0.0300 | 0.0300 | never |
+| 1e-6 | 0.0298 | 0.0296 | 0.0281 | 0.0262 | 0.0112 | 0.0001 | ~79k |
+| 5e-6 | 0.0291 | 0.0281 | 0.0206 | 0.0111 | 0.0001 | 0.0001 | ~16k |
+| 1e-5 | 0.0281 | 0.0262 | 0.0111 | 0.0001 | 0.0001 | 0.0001 | ~7.9k |
+| 5e-5 | 0.0206 | 0.0111 | 0.0001 | 0.0001 | 0.0001 | 0.0001 | ~1.6k |
+| 1e-4 | 0.0111 | 0.0001 | 0.0001 | 0.0001 | 0.0001 | 0.0001 | ~800 |
 
 ## Results
 

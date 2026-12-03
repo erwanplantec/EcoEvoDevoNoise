@@ -10,6 +10,9 @@ provenance. The note of the experiment (notes/experiments/<xx>/<cfg>.md) is show
 A run with samples can be explored (explorer.py): descriptors of the individuals of each saved
 sample on the CVT partition and the maze, with a slider over the generations and a window to show several consecutive samples.
 The developmental and mutational distributions of a selected individual are computed on request.
+The other view of the explorer, the tree, is a 3D scatter of the recorded population over the generations, in
+the first principal components of its projected genotypes (runs with a `population` record). A point
+refers to the sampled individual with the closest genotype, which can be opened on the map.
 
 Old W&B groups (pickles, data/<group_id>/) have no config.yaml and are not listed.
 
@@ -320,6 +323,14 @@ def make_app(data_root: Path) -> FastAPI:
     def samples(path: str, gens: str):
         """gens: comma-separated generations."""
         return respond_run(lambda rel: explorer.samples(rel, [int(g) for g in gens.split(",")]), path)
+
+    @app.get("/api/tree")
+    def tree(path: str):
+        return respond_run(explorer.tree, path)
+
+    @app.get("/api/closest")
+    def closest(path: str, gen: int, niche: int):
+        return respond_run(explorer.closest, path, gen, niche)
 
     @app.get("/api/distribution")
     def distribution(path: str, gen: int, index: int, kind: str, n: int):

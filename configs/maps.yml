@@ -1,6 +1,6 @@
 # Effect of the map: the baseline on other Kheperax mazes.
 # Note: notes/experiments/maps.md
-# Everything except task.map is identical to configs/baseline.yml.
+# Everything except task.map and task.make_quad is identical to configs/baseline.yml.
 N: 4096                  # offspring per generation
 K: 1                     # one development / rollout per offspring
 train_steps: 15_000
@@ -49,7 +49,7 @@ intervention:            # only niches around the start position are viable duri
   which: "warmup_viability"
   warmup: 500
   width: 0.1
-  center: [0.15, 0.15]
+  center: "start"        # [0.15, 0.15], or [0.5, 0.5] with make_quad (descriptor space)
 
 logging:                 # repertoire metrics (coverage, fitness, genotypic / phenotypic distance, ...)
   every: 10              # generations between two computations
@@ -77,3 +77,4 @@ evaluation:              # developmental / mutational distributions
 sweep_on:
   task:
     map: ["empty", "snake", "pointmaze"]
+    make_quad: [true, false]   # true: maze mirrored into 4 quadrants, start at its center

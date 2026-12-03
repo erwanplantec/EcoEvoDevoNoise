@@ -84,7 +84,13 @@ def make_pairing_fn(cfg: dict):
     return _make_optional(PAIRINGS, cfg, "pairing")
 
 
-def make_intervention_fn(cfg: dict) -> Intervention | None:
+def make_intervention_fn(cfg: dict, task: Task) -> Intervention | None:
+    """`center: "start"` stands for the start position of the robot, in descriptor space (kpx only)."""
+    intervention = cfg.get("intervention")
+    if intervention and intervention.get("center") == "start":
+        if not hasattr(task, "start_descriptor"):
+            raise ValueError(f"intervention.center: 'start' is not available for task '{cfg['task']['which']}'.")
+        cfg = {**cfg, "intervention": {**intervention, "center": task.start_descriptor}}
     return _make_optional(INTERVENTIONS, cfg, "intervention")
 
 
@@ -128,7 +134,7 @@ def build(config: dict[str, Any]) -> Experiment:
     repertoire_cls, mutation_fn, centroids = make_algo(config)
     policy, policy_fctry = make_policy(config, config["mutation"]["which"] == "evolvable")
     task = make_task(config, policy)
-    intervention_fn = make_intervention_fn(config)
+    intervention_fn = make_intervention_fn(config, task)
 
     evaluation = section(config, "evaluation")
     evaluation_fn = None

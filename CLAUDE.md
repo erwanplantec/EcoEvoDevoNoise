@@ -56,7 +56,7 @@ uv run python -m scripts.compare data/<xx>/<cfg> [...] [--metrics METRIC ...] [-
 ```bash
 uv run --group webui python webui/server.py [--data data] [--port 8000]
 ```
-`webui/server.py` (FastAPI) serves the runs of `data/` as JSON, `webui/static/` is the page (plain JS, no build step): status, metric curves per run / condition, saved data, config, note. "Explore samples" on a run page loads the run (`webui/explorer.py`, JAX on CPU) and shows the descriptors of each saved sample on the CVT partition and the maze, with a generation slider; clicking an individual shows its developmental / mutational distributions (functions of `src/qd/evaluation.py`). Headline metrics: `HEADLINE` in `server.py`. Old W&B groups are not listed.
+`webui/server.py` (FastAPI) serves the runs of `data/` as JSON, `webui/static/` is the page (plain JS, no build step): status, metric curves per run / condition, saved data, config, note. "Explore samples" on a run page loads the run (`webui/explorer.py`, JAX on CPU) and shows the descriptors of each saved sample on the CVT partition and the maze, with a generation slider; clicking an individual shows its developmental / mutational distributions (functions of `src/qd/evaluation.py`). The Map / Tree button switches to the tree (`webui/static/tree.js`): 3D scatter of the `population` record in the first principal components of its projected genotypes (at most `MAX_POINTS` points, drawn at random); clicking a point finds the sampled individual with the closest genotype, to open it on the map. Headline metrics: `HEADLINE` in `server.py`. Old W&B groups are not listed.
 
 ## Experiment notes
 
@@ -165,6 +165,7 @@ pairing:                # optional, controls crossover partner selection
 
 intervention:           # optional
   which: "warmup_viability"
+  # center: "start"     # kpx: start position of the robot in descriptor space (follows task.make_quad)
   # ...
 
 sweep_on:               # optional: mirrors the config; grid product of all the leaves

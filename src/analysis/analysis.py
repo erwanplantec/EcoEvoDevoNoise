@@ -104,7 +104,7 @@ def _build_components(cfg: dict, k_evals: int=128):
     )
     task          = make_task(cfg, policy)
     metrics_fn    = METRICS[cfg["repertoire"]["which"]]
-    intervention_fn = make_intervention_fn(cfg)
+    intervention_fn = make_intervention_fn(cfg, task)
 
     from src.qd.mapelites import GenotypeInfos as _GenotypeInfos
     eval_fn = jax.jit(lambda g, k: task.eval(g, k, None))

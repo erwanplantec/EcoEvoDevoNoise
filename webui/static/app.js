@@ -23,18 +23,18 @@ async function api(name, params) {
 
 // --- navigation --------------------------------------------------------------
 // The URL hash is the current path, followed by @<generation> in the explorer (explorer.js; "@last" = last
-// sample): reload, back / forward and bookmarks work. An "@" of a path is escaped.
+// sample) and by @tree in its tree view: reload, back / forward and bookmarks work. An "@" of a path is escaped.
 function readHash() {
-  const [path, gen] = location.hash.slice(1).split("@");
-  try { return { path: decodeURIComponent(path), gen }; } catch { return { path: "" }; }
+  const [path, gen, view] = location.hash.slice(1).split("@");
+  try { return { path: decodeURIComponent(path), gen, view }; } catch { return { path: "" }; }
 }
 function browseTo(path) { if (path === readHash().path) return show(path); location.hash = encodeURIComponent(path); }
 function route() {
-  const { path, gen } = readHash(), explore = gen !== undefined;
+  const { path, gen, view } = readHash(), explore = gen !== undefined;
   $("browser").classList.toggle("hidden", explore); $("explorer").classList.toggle("hidden", !explore);
   if (!explore) return show(path);
   st.nav++; clearTimeout(st.timer);   // stop what the browser was loading
-  return openExplorer(path, gen);
+  return openExplorer(path, gen, view);
 }
 window.addEventListener("hashchange", route);
 
