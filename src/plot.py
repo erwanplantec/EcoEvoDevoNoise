@@ -220,7 +220,7 @@ def plot_repertoire(repertoire: MapElitesRepertoire, ax=None, color_attr="fitnes
     if ax is None:
         fig, ax = plt.subplots()
 
-    color: jax.Array = getattr(repertoire, color_attr)
+    color: jax.Array = repertoire.niche_fitnesses() if color_attr=="fitnesses" else getattr(repertoire, color_attr)
     if color.ndim>1:
         color = color.max(-1)
     plot_2d_map_elites_repertoire(repertoire.centroids, color, 0.0, 1.0, repertoire.centroids, ax=ax, **kwargs) #type:ignore

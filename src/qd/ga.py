@@ -1,4 +1,6 @@
 from __future__ import generators
+from qdax.core.containers.mapelites_repertoire import get_cells_indices
+
 from .mapelites import GenotypeInfos, MapElitesRepertoire, ParentData, UpdateInfos
 
 import jax, jax.numpy as jnp, jax.random as jr, jax.nn as jnn
@@ -22,7 +24,17 @@ class FitnessMapElites(MapElitesRepertoire):
 
 
 class GeneticAlgorithmRepertoire(MapElitesRepertoire):
+    """
+    Population without niches: the best individuals among the offspring and the living population survive
+    (truncation), whatever their descriptors. Population size = number of centroids. The rows are sorted by fitness
+    and are not niches: `niche_ids`, `niche_infos` are meaningless; centroids only serve to measure the diversity.
+    Parents are drawn uniformly. As in MapElitesRepertoire, `max_age` is the oldest age present (newborn = 1).
+    """
     # ------------------------------------------------------------------
+    def cell_ids(self)->jax.Array:
+        return get_cells_indices(self.descriptors, self.centroids)
+    def niche_fitnesses(self)->jax.Array:
+        return jnp.full(self.centroids.shape[0], -jnp.inf).at[self.cell_ids()].max(self.fitnesses)
     # ------------------------------------------------------------------
     def select(self, key: jax.Array, num_samples: int, selector=None):
         return super().select(key, num_samples, selector)
@@ -48,7 +60,7 @@ class GeneticAlgorithmRepertoire(MapElitesRepertoire):
         )
 
         ages = jnp.concatenate([jnp.zeros(batch_of_fitnesses.shape, dtype=self.genotype_infos.age.dtype), self.genotype_infos.age], axis=0)
-        all_fitnesses = jnp.where(ages>self.max_age, -jnp.inf, all_fitnesses); assert isinstance(all_fitnesses, jax.Array)
+        all_fitnesses = jnp.where(ages+1>self.max_age, -jnp.inf, all_fitnesses); assert isinstance(all_fitnesses, jax.Array)
 
         best_ids = jnp.argsort(all_fitnesses, descending=True)[:len(self.fitnesses)]
 
@@ -76,7 +88,8 @@ class GeneticAlgorithmRepertoire(MapElitesRepertoire):
                                                 niche_infos=self.niche_infos,
                                                 step=self.step+1)
 
-        update_infos = UpdateInfos(added=jnp.zeros(N*K,), discovered_new_niches=jnp.zeros(N*K,), added_where=jnp.zeros(N*K,))
+        added = jnp.zeros(len(all_fitnesses), dtype=jnp.bool).at[best_ids].set(True) & ~jnp.isinf(all_fitnesses)
+        update_infos = UpdateInfos(added=added[:N*K], discovered_new_niches=jnp.zeros(N*K,), added_where=jnp.zeros(N*K,))
 
         return repertoire, update_infos
 

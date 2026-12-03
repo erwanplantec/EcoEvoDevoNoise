@@ -94,6 +94,12 @@ class MapElitesRepertoire(Repertoire):
         return self.num_descriptors
     def is_occupied(self):
         return ~jnp.isinf(self.fitnesses)
+    def cell_ids(self)->jax.Array:
+        """Niche of each individual (full repertoire, not a sample)."""
+        return self.niche_ids
+    def niche_fitnesses(self)->jax.Array:
+        """Best fitness in each niche, -inf if empty (full repertoire, not a sample)."""
+        return self.fitnesses
     # ---
     def select(self, key: jax.Array, num_samples: int, selector=None):
         num_centroids = self.centroids.shape[0]

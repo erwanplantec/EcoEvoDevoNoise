@@ -20,11 +20,11 @@ See how the results of the baseline depend on the structure of the maze.
 
 - **Setup:** identical to the baseline except `task.map` and `task.make_quad` (maze mirrored into 4 quadrants on
   [-1, 1]², robot starting at the center; positions are rescaled to [0, 1]² for the descriptor).
-- **Swept:** `task.map` → `empty`, `snake`, `pointmaze`; `task.make_quad` → true, false.
-  6 combos × 10 seeds (`--seeds 0-9`) = 60 runs.
+- **Swept:** `task.map` → `standard`, `empty`, `snake`, `pointmaze`; `task.make_quad` → true, false; without
+  (`standard`, false), which is the baseline. 7 combos × 10 seeds (`--seeds 0-9`) = 70 runs.
 - **Saved:** as in the baseline.
 - **Fixed choices and why:**
-  - `standard` is not repeated: compare with `data/baseline/` (there is no quad version of `standard`).
+  - `standard` without quad is not repeated: compare with `data/baseline/`.
   - The warmup zone follows the start position (`intervention.center: "start"`): (0.15, 0.15) without quad, 15 niches;
     (0, 0) with quad, i.e. (0.5, 0.5) in descriptor space, 17 niches.
   - `width` (0.1) and `nb_centroids` (512) are the same with quad, in descriptor space. The quad maze is 2× wider, so

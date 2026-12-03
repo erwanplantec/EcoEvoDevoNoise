@@ -74,6 +74,8 @@ def check_config(config: dict[str, Any]):
         raise ValueError(f"`genealogy` must be true or false, got {config['genealogy']!r}.")
     if config.get("genealogy") and config["repertoire"]["which"] == "ga":
         raise ValueError("`genealogy` needs fixed niches: the `ga` repertoire reorders its individuals.")
+    if config["repertoire"]["which"] == "ga" and (config.get("intervention") or {}).get("which") not in (None, "warmup_viability"):
+        raise ValueError("The `ga` repertoire has no niches: `warmup_viability` is the only intervention that supports it.")
 
 
 def section(config: dict[str, Any], name: str) -> dict[str, Any] | None:

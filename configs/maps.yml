@@ -76,5 +76,4 @@ evaluation:              # developmental / mutational distributions
 
 sweep_on:
   task:
-    map: ["empty", "snake", "pointmaze"]
-    make_quad: [true, false]   # true: maze mirrored into 4 quadrants, start at its center
+    map: ["standard", "empty", "snake", "pointmaze"]

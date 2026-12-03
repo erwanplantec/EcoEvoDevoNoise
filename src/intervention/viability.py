@@ -8,7 +8,8 @@ import jax.random as jr
 from jaxtyping import Float
 
 class WarmupViabilityIntervention(Intervention):
-    """Restrict niches to a circular zone for `warmup` steps, then lift all constraints."""
+    """Restrict niches to a circular zone for `warmup` steps, then lift all constraints. An individual is
+    removed if its niche (with `ga`: the niche of its descriptor) is outside the zone."""
     # ------------------------------------------------------------------
     center: jax.Array
     width: float
@@ -25,7 +26,7 @@ class WarmupViabilityIntervention(Intervention):
         def _intervene(repertoire):
             dists = jnp.linalg.norm(repertoire.centroids - self.center[None], axis=-1)
             viability_msk = dists < self.width
-            return empty_cells(repertoire, ~viability_msk)
+            return empty_cells(repertoire, ~viability_msk[repertoire.cell_ids()])
 
         repertoire = jax.lax.cond(
             state.steps < self.warmup,
