@@ -76,4 +76,4 @@ evaluation:              # developmental / mutational distributions
 
 sweep_on:
   task:
-    map: ["standard", "empty", "snake", "pointmaze"]
+    map: ["empty", "snake", "pointmaze"]
