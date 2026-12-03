@@ -24,7 +24,7 @@ task:
   which: "kpx"
   map: "standard"
   interface: "direct"
-  fitness: "energy"
+  fitness: "target"
   descriptor: "xy"       # final position
   max_steps: 500
   nb_lasers: 5

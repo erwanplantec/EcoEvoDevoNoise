@@ -2,9 +2,9 @@
 
 - **Config:** `configs/ga.yml`
 - **Data:** `data/ga/`
-- **Commit / jobs:** _on launch_
+- **Commit / jobs:** `87fd448` · job `10348` on `real` (seeds 0-9)
 - **Dates:** created 2026-12-03
-- **Status:** planned
+- **Status:** running
 - **Parent:** [baseline](baseline.md): `ga` repertoire instead of `me`
 
 ## Objective

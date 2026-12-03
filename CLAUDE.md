@@ -47,6 +47,12 @@ uv run python -m src.analysis.analysis data/<xx>/<cfg>[/<combo>] [--cf] [--speci
 
 Results are cached in `<run>/metrics.pkl` (not to be confused with `metrics.jsonl`, the training log); re-running skips already-computed sub-analyses. A sweep folder is analysed combo by combo. Old W&B group ids also work (pickled data in `data/<group_id>/`).
 
+**Species counts** (HDBSCAN clusters of the `population` record, every 10 generations; saved in `<run>/species.npz`):
+```bash
+uv run python -m src.analysis.speciation data/<xx>/<cfg>[/<combo>] [...] [--every 10] [--workers 6] [--force]
+```
+`load_species(run_dir, min_cluster_size)` and `speciation_rate` (net rate, from the smoothed counts) in `src/analysis/speciation.py`.
+
 **Compare metrics across experiments / combos:**
 ```bash
 uv run python -m scripts.compare data/<xx>/<cfg> [...] [--metrics METRIC ...] [--out_dir PATH]
@@ -209,6 +215,17 @@ Entry point is `src/analysis/analysis.py`. It reconstructs all experiment compon
 - **Counterfactual analysis** (`counterfactual.py`) — compares individual counterfactual outcomes
 - **Genetic analysis** (`genetic.py`) — PCA-based diversity metrics across checkpoint samples
 - **Tree/lineage analysis** (`tree_analysis.py`) — detects transient cluster lineages using DBSCAN; entry point `sprout_analysis(pcs_per_step, ...)`
+
+### Figures (`src/figures/theme.py`)
+
+Figures are made with plotly and the theme of `src/figures/theme.py` (importing it makes it the default): `figure(x, y)` (y label written horizontally above the plot, no title), `add_band`, `legend_on_top`, `ordered_colors`, `save`.
+- **Where:** `save(fig, name, "data/<xx>/<cfg>[/<combo>][/seed_<N>]")` writes to the same path in `plots/` (single experiment, combo or seed); without source, `plots/<name>` (several experiments). PDF + PNG by default.
+- **Colors:** `DEV` / `MUT` (538 blue / red) only for developmental / mutational distributions; `CATEGORICAL` in order for unordered conditions (baseline = first); `ordered_colors(n)` for swept values, `ordered_colors(n, NOISE)` / `(n, WARMUP)` for noise levels (violet) / warmup lengths (orange); `SEQUENTIAL` (viridis) for fitness maps; `TREE` (teal-violet) for genotype trees.
+- **Seeds:** one thin line per seed + mean for a single condition; mean ± std band to compare conditions.
+- **Background:** always transparent (theme default; do not set `paper_bgcolor` / `plot_bgcolor`).
+- **Size:** paper figures span the full page: `WIDTH` (672 px = 7 in), `HALF`, `THIRD` for panels.
+
+Scripts of the paper figures: `scripts/figures/` (`uv run python -m scripts.figures.<name>`).
 
 ### JAX Constraints
 
