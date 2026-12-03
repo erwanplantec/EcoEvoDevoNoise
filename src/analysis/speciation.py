@@ -75,6 +75,41 @@ def load_species(run_dir: str | Path, min_cluster_size: int = 10) -> dict[str, n
                 **{k: f[k][m] for k in ("n_species", "noise_fraction", "labels")}}
 
 
+def pooled_species(run_dir: str | Path, k: int = 50, min_cluster_size: int = 10, end: int | None = None) -> dict:
+    """Species over the last `k` generations (up to `end`), clustered together so that labels are consistent in time.
+
+    Each individual counts once, although it lives several generations. The HDBSCAN minimum cluster size is
+    `min_cluster_size` per generation, scaled by (distinct individuals) / (mean population), i.e. the same fraction of
+    the points as in `analyse_run`. Needs a population record at every generation.
+    Returns `genotypes`, `descriptors`, `fitnesses`, `labels` (N, ...), labels sorted by decreasing size, -1 = noise."""
+    folder = Path(run_dir) / "population"
+    files = saved_gens(folder)
+    end = files[-1] if end is None else end
+    keys, parts, sizes = ("genotypes", "descriptors", "fitnesses"), [], []
+    for last in files:
+        if last <= end - k:
+            continue
+        with np.load(folder / f"gen-{last}.npz") as f:
+            for i in np.flatnonzero((f["gens"] > end - k) & (f["gens"] <= end)):
+                occ = f["occupied"][i]
+                parts.append([f[key][i][occ] for key in keys])
+                sizes.append(occ.sum())
+        if last >= end:
+            break
+    if len(sizes) != k:
+        raise ValueError(f"{run_dir}: {len(sizes)} generations recorded out of the last {k}.")
+    data = {key: np.concatenate([p[j] for p in parts]) for j, key in enumerate(keys)}
+    _, first = np.unique(data["genotypes"], axis=0, return_index=True)
+    data = {key: v[np.sort(first)] for key, v in data.items()}
+    size = round(min_cluster_size * len(first) / np.mean(sizes))
+    labels = HDBSCAN(min_cluster_size=size, min_samples=min_cluster_size, allow_single_cluster=True,
+                     copy=True).fit_predict(data["genotypes"].astype(np.float32))
+    order = np.argsort(-np.bincount(labels[labels >= 0]))
+    rank = np.empty(len(order) + 1, int)
+    rank[order], rank[-1] = np.arange(len(order)), -1
+    return {**data, "labels": rank[labels], "min_cluster_size": size}
+
+
 def smooth(gens: np.ndarray, y: np.ndarray, sigma: float, start: int = 0) -> np.ndarray:
     """Gaussian smoothing over time (last axis, evenly spaced `gens`), `sigma` in generations. The generations up to
     `start` (end of the warmup) and the following ones are smoothed separately, not to blur the opening."""
