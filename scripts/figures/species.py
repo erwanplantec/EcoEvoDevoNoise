@@ -55,5 +55,7 @@ if __name__ == "__main__":
         counts = np.stack([r["n_species"] for r in runs])
         panel(exp, "species_count", "Number of species", gens,
               smooth(gens, counts, SIGMA_COUNT, WARMUP - 1), rangemode="tozero", dtick=10)
-        panel(exp, "speciation_rate", "Net speciation rate (/100 gen.)", gens,
-              speciation_rate(gens, counts, SIGMA_RATE, WARMUP - 1), dtick=1)
+        kept = gens <= gens[-1] - 2 * SIGMA_RATE        # the end is distorted by the edge of the smoothing
+        panel(exp, "speciation_rate", "Net speciation rate (/100 gen.)", gens[kept],
+              speciation_rate(gens, counts, SIGMA_RATE, WARMUP - 1)[:, kept], dtick=1)
+        print(exp, "rate shown up to generation", gens[kept][-1])
