@@ -75,5 +75,5 @@ evaluation:              # developmental / mutational distributions
   sample_size: 32
   K: 64
 
-sweep-on:
+sweep_on:
   nb_centroids: [128, 256, 1024, 2048, 4096]
