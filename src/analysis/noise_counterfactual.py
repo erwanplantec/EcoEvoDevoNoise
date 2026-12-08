@@ -107,7 +107,7 @@ def metrics(counts: np.ndarray, dev_factors, mut_factors) -> dict[str, np.ndarra
 
 def load(run_dir: str | Path):
     """Long DataFrame of a run: one row per (generation, genotype, s_d, s_m), columns gen, niche, fitness,
-    dev_factor, mut_factor, sigma_dev, sigma_mut, kind ('dev' / 'mut'), and the metrics of `metrics`."""
+    desc_x, desc_y (descriptor of the genotype), dev_factor, mut_factor, sigma_dev, sigma_mut, kind ('dev' / 'mut'), and the metrics of `metrics`."""
     import pandas as pd
     import yaml
     folder = Path(run_dir) / FOLDER
@@ -123,5 +123,7 @@ def load(run_dir: str | Path):
                 "gen": int(f["gen"]), "niche": f["niches"][g].ravel(), "fitness": f["fitnesses"][g].ravel(),
                 "dev_factor": dev_f[d].ravel(), "mut_factor": mut_f[s].ravel(),
                 "sigma_dev": (f["sigma_dev0"][g] * dev_f[d]).ravel(), "sigma_mut": (f["sigma_mut0"] * mut_f[s]).ravel(),
-                "kind": np.where(mut_f[s] == 0, "dev", "mut").ravel(), **{k: v.ravel() for k, v in m.items()}}))
+                "kind": np.where(mut_f[s] == 0, "dev", "mut").ravel(),
+                "desc_x": f["descriptors"][g, 0].ravel(), "desc_y": f["descriptors"][g, 1].ravel(),
+                **{k: v.ravel() for k, v in m.items()}}))
     return pd.concat(frames, ignore_index=True)

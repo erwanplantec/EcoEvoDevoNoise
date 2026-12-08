@@ -27,4 +27,5 @@ Ideas not yet designed get a short note with status `todo` (objective, question,
 | [ga](ga.md) | running | Without niches (genetic algorithm), how do coverage, H(d), H(m) and the tree differ from the baseline? | |
 | [epigenetic_noise](epigenetic_noise.md) | running | Does the amplitude of developmental noise change coverage, H(d), H(m) and lineages? | |
 | [annealing](annealing.md) | running | Does the decay rate of the mutation size change coverage, H(d), H(m) and lineages over 100k generations? | |
-| [direct](direct.md) | planned | With a direct encoding instead of the hypernetwork, how do coverage, H(d), H(m) and lineages change, as a function of the developmental noise? | |
+| [direct](direct.md) | running | With a direct encoding instead of the hypernetwork, how do coverage, H(d), H(m) and lineages change, as a function of the developmental noise? | |
+| [direct_warmup](direct_warmup.md) | planned | With the direct encoding (sigma_epigenetic 0.01), does the warmup length have the same effect as with the hypernetwork? | |

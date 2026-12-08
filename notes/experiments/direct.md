@@ -2,9 +2,9 @@
 
 - **Config:** `configs/direct.yml`
 - **Data:** `data/direct/`
-- **Commit / jobs:** _on launch_
+- **Commit / jobs:** `b4e4551` · job `11884` (seeds 0-9, 40 runs)
 - **Dates:** created 2026-12-08
-- **Status:** planned
+- **Status:** running
 - **Parent:** [baseline](baseline.md), with the hypernetwork replaced by a direct encoding of the CTRNN
 
 ## Objective
@@ -26,8 +26,8 @@ low-dimensional latent space of the hypernetwork.
 
 - **Setup:** as the baseline, except `policy`: `direct`, 32 neurons (W 32 x 32, time constants and biases evolved:
   1088 parameters instead of 11213 for the hypernetwork). Development adds N(0, sigma_epigenetic^2) to every weight.
-- **Swept:** `policy.sigma_epigenetic` -> 0, 0.01, 0.03 (= sigma_mut), 0.05 (= latent sigma of the hypernetwork),
-  0.1. 5 combos x 10 seeds (0-9) = 50 runs.
+- **Swept:** `policy.sigma_epigenetic` -> 0, 0.01, 0.05 (= latent sigma of the hypernetwork), 0.1.
+  4 combos x 10 seeds (0-9) = 40 runs.
 - **Saved:** as the baseline (samples every 100 x 32, population every 10, genealogy, evaluation every 10, 32 x 64).
 - **Fixed choices and why:**
   - sigma_epigenetic is not comparable with the latent sigma of the hypernetwork (noise on 2 latents through a

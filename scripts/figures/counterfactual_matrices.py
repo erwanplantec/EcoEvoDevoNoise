@@ -3,7 +3,11 @@
     uv run python -m scripts.figures.counterfactual_matrices [--exp baseline] [--gens 500 1000 5000 15000]
     uv run python -m scripts.figures.counterfactual_matrices --exp baseline_long
 
---gens: default, those of GENS computed for all the seeds. Fine grids (more than MAX_LABELS values): tick labels at
+--gens: default, those of GENS computed for all the seeds.
+--region beyond: only the genotypes whose descriptor (final position) is beyond the corridor, in the upper-right
+chamber or the top corridor of the standard maze (`beyond_corridor`); --region corridor: the others. Output
+counterfactual_matrices_<region>; column titles give the number of genotypes (all seeds), generations with fewer
+than MIN_GENOTYPES are left out. Fine grids (more than MAX_LABELS values): tick labels at
 the powers of ten and 0 only.
 
 Results of scripts/counterfactual.py (src/analysis/noise_counterfactual.py). Each panel: x developmental (epigenetic)
@@ -35,6 +39,17 @@ DTICK = {"H": 1, "JS_M0": 0.3}       # colorbar ticks
 GENS = (500, 1000, 5000, 15_000, 50_000, 100_000)
 
 
+MIN_GENOTYPES = 10
+
+
+def beyond_corridor(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Standard maze (descriptor space): above the wall (0.435, 0.55)-(1, 0.25), extended to the vertical wall x = 0.25
+    (upper-right chamber), or above the walls (0, 0.8)-(0.25, 0.75)-(0.66, 0.875), extended to x = 1 (top corridor)."""
+    right = (x > 0.25) & (y > 0.25 + (1 - x) * 0.3 / 0.565)
+    top = y > np.where(x < 0.25, 0.8 - 0.05 * x / 0.25, 0.75 + 0.125 * (x - 0.25) / 0.41)
+    return right | top
+
+
 def label(f: float) -> str:
     return f"{f:g}"
 
@@ -43,6 +58,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--exp", default="baseline")
     p.add_argument("--gens", type=int, nargs="+", default=None)
+    p.add_argument("--region", choices=("all", "beyond", "corridor"), default="all")
     args = p.parse_args()
 
     source = f"data/{args.exp}"
@@ -50,13 +66,22 @@ if __name__ == "__main__":
     if args.gens is None:
         args.gens = sorted(set(GENS).intersection(*(set(d.gen) for _, d in df.groupby("seed"))))
     df = df[df.gen.isin(args.gens)]
+    if args.region != "all":
+        inside = beyond_corridor(df.desc_x.to_numpy(), df.desc_y.to_numpy())
+        df = df[inside if args.region == "beyond" else ~inside]
+    counts = df.groupby("gen").size() // df.groupby("gen")[["dev_factor", "mut_factor"]].apply(
+        lambda d: d.drop_duplicates().shape[0])
+    args.gens = [g for g in args.gens if counts.get(g, 0) >= MIN_GENOTYPES]
+    print({g: int(counts.get(g, 0)) for g in sorted(counts.index)})
     mean = df.groupby(["gen", "dev_factor", "mut_factor"])[list(ROWS)].mean()
     dev_f, mut_f = sorted(df.dev_factor.unique()), sorted(df.mut_factor.unique())
     print(f"{df.seed.nunique()} seeds, {len(df) // (len(dev_f) * len(mut_f))} genotypes")
 
     n = len(args.gens)
     fig = make_subplots(len(ROWS), n, horizontal_spacing=0.02, vertical_spacing=0.1,
-                        column_titles=[f"{g // 1000}k" if g >= 1000 else str(g) for g in args.gens])
+                        column_titles=[(f"{g // 1000}k" if g >= 1000 else str(g))
+                                       + ("" if args.region == "all" else f"<br><sup>n = {counts[g]}</sup>")
+                                       for g in args.gens])
     for r, (metric, name) in enumerate(ROWS.items()):
         z_all = mean[metric]
         lo, hi = float(z_all.min()), float(z_all.max())
@@ -101,14 +126,15 @@ if __name__ == "__main__":
     fig.update_xaxes(tickangle=0)
     fig.add_annotation(text="Developmental noise (×)", x=0.5, y=0, xref="paper", yref="paper", yanchor="top",
                        yshift=-28, showarrow=False, font=dict(size=11, color=MUTED))
-    fig.add_annotation(text="Generation", x=0.5, y=1, xref="paper", yref="paper", yanchor="bottom", yshift=22,
-                       showarrow=False, font=dict(size=11, color=MUTED))
+    fig.add_annotation(text="Generation", x=0.5, y=1, xref="paper", yref="paper", yanchor="bottom",
+                       yshift=22 if args.region == "all" else 36, showarrow=False, font=dict(size=11, color=MUTED))
     fig.update_yaxes(title_text="Mutation (×)", title_font_size=11, col=1)
     for c in range(2, n + 1):
         fig.update_yaxes(showticklabels=False, col=c)
     for r in range(1, len(ROWS)):
         fig.update_xaxes(showticklabels=False, row=r)
     panel = (WIDTH - 140) / n
-    fig.update_layout(width=WIDTH, height=int(len(ROWS) * panel + 120), margin=dict(l=60, r=90, t=50, b=50))
-    save(fig, "counterfactual_matrices", source)
-    save(fig, "counterfactual_matrices", source, formats=("html",))
+    fig.update_layout(width=WIDTH, height=int(len(ROWS) * panel + 120), margin=dict(l=60, r=90, t=50 if args.region == "all" else 64, b=50))
+    name = "counterfactual_matrices" + ("" if args.region == "all" else f"_{args.region}")
+    save(fig, name, source)
+    save(fig, name, source, formats=("html",))
