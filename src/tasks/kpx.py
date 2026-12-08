@@ -160,7 +160,12 @@ class KheperaxQDTask(Task):
                  map: str="standard", descriptor: str="xy", max_steps: int=500,
                  nb_lasers: int=16, lasers_topo: str="around", max_neuron_force: float=1.0,
                  make_quad: bool=False, max_x: float=1.0, max_y: float=1.0, action_noise: float=0.0,
-                 sigma_init: float=0.0, fitness_noise: float=0.0) -> None:
+                 sigma_init: float=0.0, fitness_noise: float=0.0, wall_death: bool=False,
+                 wall_descriptor: tuple[float, float]=(0.0, 0.0)) -> None:
+        """wall_death: a robot that touches a wall at the end of the rollout is dead: fitness -inf (never added to a
+        repertoire) and descriptor `wall_descriptor` (descriptor space; the default corner (0, 0) is out of reach of a
+        robot that touches no wall). In kheperax a robot that touches a wall stays stuck there until the end, so
+        this is the same as touching a wall at any time. Default (False): the current behaviour."""
 
         assert descriptor in ["xy",]
         assert interface in ["se", "direct"]
@@ -173,6 +178,8 @@ class KheperaxQDTask(Task):
         self.descriptor_bounds = jnp.asarray([max_x, max_y])
         self.sigma_init = sigma_init
         self.fitness_noise = fitness_noise
+        self.wall_death = wall_death
+        self.wall_descriptor = jnp.asarray(wall_descriptor, dtype=float)
 
         if fitness=="target":
             cfg_cls = TargetKheperaxConfig
@@ -247,6 +254,11 @@ class KheperaxQDTask(Task):
             descriptor = jnp.minimum(descriptor, self.descriptor_bounds)
         else:
             raise ValueError
+
+        if self.wall_death:
+            dead = final_state.robot.collides(final_state.maze)
+            fitness = jnp.where(dead, -jnp.inf, fitness)
+            descriptor = jnp.where(dead, self.wall_descriptor, descriptor)
 
         return fitness, descriptor, infos
     #-------------------------------------------------------------------

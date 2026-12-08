@@ -137,7 +137,7 @@ class MapElitesRepertoire(Repertoire):
         modified_fitnesses = jnp.where(fitness_mask, -jnp.inf,  self.fitnesses)
         current_fitnesses = modified_fitnesses[batch_of_indices]
 
-        addition_condition = batch_of_fitnesses >= current_fitnesses
+        addition_condition = (batch_of_fitnesses >= current_fitnesses) & (batch_of_fitnesses > -jnp.inf)    # -inf: dead
 
         addition_condition = do_hierarchical_selection(addition_condition, 
                                                        jnp.stack([batch_of_fitnesses,

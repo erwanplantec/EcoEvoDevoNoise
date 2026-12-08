@@ -29,3 +29,4 @@ Ideas not yet designed get a short note with status `todo` (objective, question,
 | [annealing](annealing.md) | running | Does the decay rate of the mutation size change coverage, H(d), H(m) and lineages over 100k generations? | |
 | [direct](direct.md) | running | With a direct encoding instead of the hypernetwork, how do coverage, H(d), H(m) and lineages change, as a function of the developmental noise? | |
 | [direct_warmup](direct_warmup.md) | planned | With the direct encoding (sigma_epigenetic 0.01), does the warmup length have the same effect as with the hypernetwork? | |
+| [wall_death](wall_death.md) | planned | When robots that end on a wall die, how do coverage, H(d), H(m) and lineages change? | |
