@@ -53,6 +53,12 @@ uv run python -m src.analysis.speciation data/<xx>/<cfg>[/<combo>] [...] [--ever
 ```
 `load_species(run_dir, min_cluster_size)` and `speciation_rate` (net rate, from the smoothed counts) in `src/analysis/speciation.py`.
 
+**Counterfactual distributions over time** (developmental noise x mutation strength, as factors of the run's values; one jitted function for the whole grid; `src/analysis/noise_counterfactual.py`, results in `<run>/counterfactual/`, read with `noise_counterfactual.load(run_dir)`):
+```bash
+uv run python -m scripts.counterfactual data/<xx>/<cfg> [--seeds 0-4] [--every 100] [--dev ...] [--mut ...] [--list]
+sbatch --array=0-<n-1> scripts/counterfactual.sbatch data/<xx>/<cfg> [...]     # cluster: one run per array task
+```
+
 **Compare metrics across experiments / combos:**
 ```bash
 uv run python -m scripts.compare data/<xx>/<cfg> [...] [--metrics METRIC ...] [--out_dir PATH]
