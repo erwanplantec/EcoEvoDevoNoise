@@ -1,7 +1,7 @@
 # annealing
 
 - **Config:** `configs/annealing.yml`
-- **Data:** `data/annealing/decay=<D>/`
+- **Data:** `data/annealing/decay=<D>_sigma=<S>/`
 - **Commit / jobs:** `2d06254` · job `10248` on `real` (seeds 0-9)
 - **Dates:** created 2026-12-02
 - **Status:** running
@@ -21,7 +21,11 @@ Measure how progressively reducing the mutation size, at different rates, affect
 
 - **Setup:** identical to the baseline except the mutation: `annealed`, linear,
   σ = clip(0.03 - decay × g, 1e-4, 0.03), and 100,000 generations.
-- **Swept:** `mutation.decay` → 0, 1e-6, 5e-6, 1e-5, 5e-5, 1e-4. 6 combos × 10 seeds (`--seeds 0-9`) = 60 runs.
+- **Swept:** `mutation.decay` → 0, 1e-6, 5e-6, 1e-5, 5e-5, 1e-4; `policy.sigma` (developmental noise) → 0.05, 0.
+  12 combos × 10 seeds (`--seeds 0-9`) = 120 runs.
+- **Added afterwards (2026-12-09):** σ = 0 (no developmental noise). The first 60 runs (σ = 0.05, job `10248`)
+  were moved from `decay=<D>/` to `decay=<D>_sigma=0.05/` by `scripts/migrate_sweep.py`; the σ = 0 runs are the odd
+  combos (`--combos 1,3,5,7,9,11`).
 - **Saved:** 32 full individuals every 500 generations, evaluation every 50, last checkpoint (every 5,000). As in
   the baseline: metrics and population every 10, parentage at every generation. Roughly 1.5 GB per run (estimate).
 - **Launch:** `--time=12:00:00`. The baseline (15k generations) took 20 min to 1 h depending on the node, i.e.

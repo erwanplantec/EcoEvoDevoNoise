@@ -1,8 +1,9 @@
 """Submit all the (sweep combo, seed) runs of a config as one SLURM job array. Run on the login node:
 
-    uv run python -m scripts.submit configs/<xx>/<cfg>.yml [--seeds 0-4] [--set a.b=v ...] [--dry-run] [sbatch options]
+    uv run python -m scripts.submit configs/<xx>/<cfg>.yml [--seeds 0-4] [--combos 1,3] [--set a.b=v ...] [--dry-run] [sbatch options]
 
 --seeds: seeds to run (default 0), e.g. "0-4", "0,3,7" or "10-19" (to add seeds).
+--combos: sweep combos to run (default all; indices of --dry-run), same syntax, e.g. "1,3,5" (to add combos).
 --per-gpu K: K runs in parallel on each GPU (one array task = K runs, XLA memory preallocation off).
     Each run then logs to logs/<job>_<array job id>_task<id>.out.
 --max-queued N: the cluster refuses more than 100 running + pending tasks per user (array tasks count
@@ -46,6 +47,7 @@ def main():
                                 allow_abbrev=False)
     p.add_argument("config", type=Path)
     p.add_argument("--seeds", default="0")
+    p.add_argument("--combos", default=None, help="sweep combo indices (default all), e.g. 1,3,5 or 0-5")
     p.add_argument("--set", dest="overrides", nargs="*", default=[], metavar="KEY=VALUE")
     p.add_argument("--per-gpu", type=int, default=1)
     p.add_argument("--max-queued", type=int, default=None)
@@ -66,10 +68,13 @@ def main():
         check_config(c)
     seeds = parse_seeds(args.seeds)
     n = len(combos)
-    task_ids = sorted(combo_seed_to_task(c, s, n) for s in seeds for c in range(n))
+    chosen = range(n) if args.combos is None else parse_seeds(args.combos)
+    if any(not 0 <= c < n for c in chosen):
+        p.error(f"--combos out of range [0, {n}).")
+    task_ids = sorted(combo_seed_to_task(c, s, n) for s in seeds for c in chosen)
     for c, (name, _, params) in enumerate(combos):
-        print(f"combo {c}: {name or '(no sweep)'}  {params}")
-    print(f"{n} combo(s) x {len(seeds)} seed(s) = {len(task_ids)} run(s)")
+        print(f"{'' if c in chosen else '(skipped) '}combo {c}: {name or '(no sweep)'}  {params}")
+    print(f"{len(chosen)} combo(s) x {len(seeds)} seed(s) = {len(task_ids)} run(s)")
 
     if not any(o.startswith(("--job-name", "-J")) for o in sbatch_opts):
         name = "-".join(data_dir(args.config).relative_to(REPO_ROOT / "data").parts)

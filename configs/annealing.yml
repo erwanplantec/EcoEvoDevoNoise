@@ -12,7 +12,7 @@ nb_init_genotypes: 1024
 policy:                  # stochastic development: z ~ N(0, sigma^2) -> deconv hypernetwork -> CTRNN weights
   which: "hypernet"
   latent_dims: 2
-  sigma: 0.05            # developmental noise (fixed, not evolved)
+  sigma: 0.05            # developmental noise (fixed, not evolved), swept below
   sigma_is_parameter: false
   latent_distribution: "normal"
   latent_is_parameter: false
@@ -82,3 +82,5 @@ evaluation:              # developmental / mutational distributions
 sweep_on:                # written with a dot: YAML reads 4e-7 as a string
   mutation:
     decay: [0.0, 1.0e-4, 5.0e-5, 1.0e-5, 5.0e-6, 1.0e-6]   # 0 = constant sigma; 8e-7 reaches sigma_min at ~100k steps
+  policy:
+    sigma: [0.05, 0.0]   # 0.0: no developmental noise (added after the first 60 runs: scripts/migrate_sweep.py)
