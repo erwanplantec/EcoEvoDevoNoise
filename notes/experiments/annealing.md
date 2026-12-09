@@ -2,7 +2,7 @@
 
 - **Config:** `configs/annealing.yml`
 - **Data:** `data/annealing/decay=<D>_sigma=<S>/`
-- **Commit / jobs:** `2d06254` · job `10248` on `real` (seeds 0-9)
+- **Commit / jobs:** `2d06254` · job `10248` on `real` (σ = 0.05, seeds 0-9); `4d6be67` · job `12103` (σ = 0, seeds 0-9)
 - **Dates:** created 2026-12-02
 - **Status:** running
 - **Parent:** [baseline](baseline.md): annealed mutation size instead of a constant one, 100k generations instead of 15k
