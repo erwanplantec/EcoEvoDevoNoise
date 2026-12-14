@@ -2,9 +2,9 @@
 
 - **Config:** `configs/assortative_mating.yml`
 - **Data:** `data/assortative_mating/temperature=<T>/`
-- **Commit / jobs:** _on launch_
+- **Commit / jobs:** `3c039a8` · job `13010` on `real` (seeds 0-9)
 - **Dates:** created 2026-12-14
-- **Status:** planned
+- **Status:** running
 - **Parent:** [gene_flow](gene_flow.md) (uniform crossover before the mutation), with the second parent drawn near the
   first one in ecological space instead of at random
 
