@@ -32,3 +32,4 @@ Ideas not yet designed get a short note with status `todo` (objective, question,
 | [wall_death](wall_death.md) | planned | When robots that end on a wall die, how do coverage, H(d), H(m) and lineages change? | |
 | [gene_flow](gene_flow.md) | running | Does panmictic recombination (uniform crossover, random pairing) prevent the radiation? | |
 | [lifespan](lifespan.md) | running | How do coverage and variation depend on the lifespan (max_age 5, 9, 17, 33)? | |
+| [assortative_mating](assortative_mating.md) | planned | Does mating with ecological neighbours (local pairing, temperature 0.1, 0.01, 0.001) restore the radiation that panmictic gene flow prevents? | |
