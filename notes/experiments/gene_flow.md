@@ -2,9 +2,9 @@
 
 - **Config:** `configs/gene_flow.yml`
 - **Data:** `data/gene_flow/`
-- **Commit / jobs:** _on launch_
+- **Commit / jobs:** `aa484ad` · job `12993` on `real` (seeds 0-9)
 - **Dates:** created 2026-12-14
-- **Status:** planned
+- **Status:** running
 - **Parent:** [baseline](baseline.md), with panmictic recombination before the mutation
 
 ## Objective

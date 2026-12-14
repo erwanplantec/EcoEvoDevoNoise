@@ -2,9 +2,9 @@
 
 - **Config:** `configs/lifespan.yml`
 - **Data:** `data/lifespan/max_age=<A>/`
-- **Commit / jobs:** _on launch_
+- **Commit / jobs:** `aa484ad` · job `12999` on `real` (seeds 0-9)
 - **Dates:** created 2026-12-14
-- **Status:** planned
+- **Status:** running
 - **Parent:** [baseline](baseline.md), sweeping `repertoire.max_age`
 
 ## Objective

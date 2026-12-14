@@ -30,5 +30,5 @@ Ideas not yet designed get a short note with status `todo` (objective, question,
 | [direct](direct.md) | running | With a direct encoding instead of the hypernetwork, how do coverage, H(d), H(m) and lineages change, as a function of the developmental noise? | |
 | [direct_warmup](direct_warmup.md) | planned | With the direct encoding (sigma_epigenetic 0.01), does the warmup length have the same effect as with the hypernetwork? | |
 | [wall_death](wall_death.md) | planned | When robots that end on a wall die, how do coverage, H(d), H(m) and lineages change? | |
-| [gene_flow](gene_flow.md) | planned | Does panmictic recombination (uniform crossover, random pairing) prevent the radiation? | |
-| [lifespan](lifespan.md) | planned | How do coverage and variation depend on the lifespan (max_age 5, 9, 17, 33)? | |
+| [gene_flow](gene_flow.md) | running | Does panmictic recombination (uniform crossover, random pairing) prevent the radiation? | |
+| [lifespan](lifespan.md) | running | How do coverage and variation depend on the lifespan (max_age 5, 9, 17, 33)? | |
