@@ -112,7 +112,11 @@ class NeuronHyperNetworkPolicy(CTRNNPolicy):
     O: jax.Array
     # ------------------------------------------------------------------
     def __init__(self, latents: int, size: int, sigma: float=0.1, synapse_channels: int=8,
-                 ctrnn_dt: float=0.1, ctrnn_T: float=1.0, init_sz: int=256, *, key: jax.Array):
+                 ctrnn_dt: float=0.1, ctrnn_T: float=1.0, init_sz: int=256, mask_bias: float=0.0, *, key: jax.Array):
+        """size: number of neurons, a power of 2 (log2(size) doublings of one cell). Channel 0 of every layer
+        is the growth mask (a neuron lives if it and all its ancestors have channel 0 > 0). mask_bias: added to the
+        initial bias of channel 0 of every layer; at 0 about one neuron in 2^layers survives in random genotypes
+        (the outputs are dead in ~98 % of them), at 1 all of them do. Only changes the initial genotypes."""
         super().__init__(ctrnn_dt, ctrnn_T)
         self.latents = latents
         self.sigma = sigma
@@ -122,13 +126,15 @@ class NeuronHyperNetworkPolicy(CTRNNPolicy):
         self.W_in = nn.Linear(latents, init_sz, use_bias=False, key=key_Win)
 
         tconvs = []
-        layers = int(math.log2(size))+1
+        layers = int(math.log2(size))
+        assert size >= 2 and 2**layers == size, f"size must be a power of 2 (>= 2), got {size}"
         keys = jr.split(key_convs, layers)
         sz = init_sz
         min_sz = synapse_channels+3
         for l in range(layers):
             out_sz = max(sz//2, min_sz)
-            tconvs.append(nn.ConvTranspose1d(sz, out_sz, kernel_size=2, stride=2, key=keys[l]))
+            tconv = nn.ConvTranspose1d(sz, out_sz, kernel_size=2, stride=2, key=keys[l])
+            tconvs.append(eqx.tree_at(lambda c: c.bias, tconv, tconv.bias.at[0].add(mask_bias)))
             sz = out_sz
         self.tconvs = tconvs
         self.O = jr.normal(key_O, (synapse_channels,)*2)
