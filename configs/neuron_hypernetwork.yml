@@ -76,4 +76,4 @@ evaluation:              # developmental / mutational distributions
 
 sweep_on:
   policy:
-    sigma: [0.0, 0.05, 0.1]   # 0: deterministic (H(m) purely mutational); 0.05: as the hypernetwork; 0.5: strong noise
+    sigma: [0.0, 0.05, 0.1]   # 0: deterministic (H(m) purely mutational); 0.05: as the hypernetwork; 0.1: stronger noise

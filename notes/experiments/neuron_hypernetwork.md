@@ -2,9 +2,9 @@
 
 - **Config:** `configs/neuron_hypernetwork.yml`
 - **Data:** `data/neuron_hypernetwork/sigma=<S>/`
-- **Commit / jobs:** _on launch_
+- **Commit / jobs:** `1b9d4ed` · job `13318` on `real` (seeds 0-9)
 - **Dates:** created 2026-12-16
-- **Status:** planned
+- **Status:** running
 - **Parent:** [baseline](baseline.md), with the hypernetwork replaced by the neuron hypernetwork (`neuron_hypernetwork`)
 
 ## Objective
@@ -21,7 +21,7 @@ indirect encoding, alongside [direct](direct.md).
   baseline. Refuted if H(d) and H(m) move together (both down, or both up).
 - **H2:** at sigma = 0 (deterministic development), H(d) = 0 and H(m) is purely mutational; coverage and H(m)
   are compared with sigma = 0.05 to see what the developmental noise adds, as in [epigenetic_noise](epigenetic_noise.md).
-- **H3:** at sigma = 0.5, the higher noise is dampened by evolution (H(d) lower than for random genotypes at the
+- **H3:** at sigma = 0.1, the higher noise is dampened by evolution (H(d) lower than for random genotypes at the
   same sigma at the end of the run).
 
 ## Protocol
@@ -32,7 +32,7 @@ indirect encoding, alongside [direct](direct.md).
   lives if it and all its ancestors have channel 0 > 0), channels 1 and 2 of the last layer give the bias and
   log time constant, channels 3-10 an 8-dimensional code s_i per neuron; W = s O s^T / sqrt(8) with O an evolved
   8 x 8 matrix. 22,552 evolved parameters (11,213 for the hypernetwork).
-- **Swept:** `policy.sigma` -> 0, 0.05, 0.5. 3 combos x 10 seeds (0-9) = 30 runs.
+- **Swept:** `policy.sigma` -> 0, 0.05, 0.1. 3 combos x 10 seeds (0-9) = 30 runs.
 - **Saved:** as the baseline (samples every 100 x 32, population every 10, genealogy, evaluation every 10, 32 x 64).
 - **Fixed choices and why:**
   - `mask_bias: 1.0` (new constructor argument, default 0 = previous behaviour): adds 1 to the initial bias of
@@ -47,7 +47,7 @@ indirect encoding, alongside [direct](direct.md).
     many parameters.
   - sigma = 0.05 as the baseline. For random genotypes the developmental spread of the weights relative to their
     size is larger than with the hypernetwork (std over developments / mean |W|: 0.0036 vs 0.0004), so the
-    noise is not too weak to be seen. 0.5 for a strong noise; 0 as the deterministic control.
+    noise is not too weak to be seen. 0.1 for a stronger noise (the highest value of [direct](direct.md)); 0 as the deterministic control.
   - The counterfactual script finds the noise as `policy.sigma` (`noise_field`), as for the hypernetwork.
   - `scripts/figures/variation_channelling.py` reads W (32 x 32): applies as is, but masked neurons have zero
     variance.
