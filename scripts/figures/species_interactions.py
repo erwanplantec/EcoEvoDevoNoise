@@ -30,6 +30,8 @@ consistent between the diagonal (intraspecific) and the rest (interspecific):
 d, m use the sampled members (NaN for a species without any), b every member of the population. Pooling lowers D_JS
 (it is jointly convex: the D_JS of two mixtures is at most the mean D_JS of their components), so only values of the
 same level compare.
+Summary figure (2 x 2: inter / intra, pooled / individual): the realised distribution only between pooled niches (an
+individual's is a point; two halves of a species measure the sampling of its niche).
 Curves: mean over the species with at least one sampled member (the same for the three kinds), off the diagonal
 (interspecific, solid; at least 2 such species) and on it (intraspecific, dashed).
 
@@ -44,7 +46,7 @@ import numpy as np
 from plotly.subplots import make_subplots
 
 from src.analysis.speciation import cluster
-from src.figures.theme import AQUA, DATA, DEV, INK, MUT, MUTED, WIDTH, add_band, rgba, save
+from src.figures.theme import AQUA, DATA, DEV, GRID, INK, MUT, MUTED, WIDTH, add_band, rgba, save
 
 EXP = "baseline_long"
 MIN_CLUSTER_SIZE = 10
@@ -223,30 +225,40 @@ def summary(m: dict) -> dict[str, np.ndarray]:
 
 
 LEVELS = (("", "Pooled distributions of the species"), ("_ind", "Individual distributions"))
+SHORT = {"b": "realised", "d": "<b>d</b>", "m": "<b>m</b>"}      # legend of the compact figure
 
 
 def plot(results: dict[int, dict], gens: np.ndarray):
-    """Mean over seeds (band: std), pooled level (left) and individual level (right)."""
+    """Mean over seeds (band: std), 2 x 2: interspecific (top), pooled (left) and individual (right) levels;
+    intraspecific (bottom right), individual level only; the legend in the empty bottom left cell. Pooled
+    intraspecific is left out: species have few sampled members (median 2 after 10k generations), so its two halves
+    are mostly single individuals, i.e. the individual level again."""
     keep = gens > 0                 # log axis
     gens = gens[keep]
     results = {seed: {k: v[keep] for k, v in r.items()} for seed, r in results.items()}
-    fig = make_subplots(1, 2, shared_yaxes=True, horizontal_spacing=0.08, subplot_titles=[t for _, t in LEVELS])
-    fig.update_layout(width=WIDTH, height=340, margin=dict(l=40, r=10, t=50, b=95),
-                      legend=dict(orientation="h", x=0.5, xanchor="center", y=-0.3, yanchor="top"))
+    fig = make_subplots(2, 2, horizontal_spacing=0.12, vertical_spacing=0.16,
+                        subplot_titles=["Pooled (species)", "Individuals", "", ""])
+    fig.update_layout(width=WIDTH - 250, height=320, margin=dict(l=50, r=10, t=30, b=45),   # next to a 250 px panel
+                      legend=dict(orientation="v", x=0.22, xanchor="center", y=0.22, yanchor="middle",
+                                  title_text="D<sub>JS</sub> (bits) of:"))
     fig.update_annotations(font_size=12)
-    for col, (level, _) in enumerate(LEVELS, 1):
-        for k, (name, color) in KINDS.items():
-            y = np.stack([r[k + level] for r in results.values()])
+    for row, col, suffix, level in ((1, 1, "", ""), (1, 2, "", "_ind"), (2, 2, "_intra", "_ind")):
+        for k, (_, color) in KINDS.items():
+            if k == "b" and (row, col) != (1, 1):     # realised: only between the pooled niches (see docstring)
+                continue
+            y = np.stack([r[k + level + suffix] for r in results.values()])
             mean, std = smooth_log(gens, np.nanmean(y, 0)), smooth_log(gens, np.nanstd(y, 0))
-            add_band(fig, gens, mean, mean - std, mean + std, color, name if col == 1 else None, row=1, col=col)
-            y = np.stack([r[f"{k}{level}_intra"] for r in results.values()])
-            fig.add_scatter(x=gens, y=smooth_log(gens, np.nanmean(y, 0)), mode="lines", showlegend=False,
-                            line=dict(color=color, dash="dash", width=1.5), row=1, col=col)
-    for dash, name in (("solid", "inter"), ("dash", "intra")):      # line styles, in the legend only
-        fig.add_scatter(x=[None], y=[None], mode="lines", name=name, line=dict(color=MUTED, dash=dash, width=1.5))
-    fig.update_xaxes(**LOG_X, title_text="Generation")
-    fig.update_yaxes(range=[0, 1])
-    fig.update_yaxes(title_text="Mean D<sub>JS</sub> (bits)", row=1, col=1)
+            add_band(fig, gens, mean, mean - std, mean + std, color,
+                     SHORT[k] if (row, col) == (1, 1) else None, row=row, col=col)
+    minor_x = [m * 10 ** e for e in (2, 3, 4) for m in range(1, 10) if 500 <= m * 10 ** e <= 100_000]
+    fig.update_xaxes(**{**LOG_X, "tickvals": [1000, 10_000, 100_000], "ticktext": ["1k", "10k", "100k"]},
+                     showgrid=True, minor=dict(tickvals=minor_x, showgrid=True, gridcolor=GRID, ticklen=0))
+    fig.update_xaxes(title_text="Generation", row=2, col=2)
+    fig.update_yaxes(range=[0, 1], dtick=0.5, minor=dict(dtick=0.1, showgrid=True, gridcolor=GRID, ticklen=0))
+    fig.update_yaxes(title_text="Inter", row=1, col=1)
+    fig.update_yaxes(title_text="Intra", row=2, col=2)
+    fig.update_xaxes(visible=False, row=2, col=1)
+    fig.update_yaxes(visible=False, row=2, col=1)
     save(fig, "species_interactions", f"data/{EXP}")
 
 

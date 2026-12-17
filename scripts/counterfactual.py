@@ -4,7 +4,7 @@ strengths (factors of the run's own values).
 
     uv run python -m scripts.counterfactual data/<xx>/<cfg>[/<combo>][/seed_<N>] [--seeds 0-4] [--every 100]
         [--gens G ...] [--dev 0 0.1 0.2 0.5 1 2 5 10] [--mut 0 0.1 0.2 0.5 1 2 5 10] [--grid MIN MAX N]
-        [--n-evals 64] [--size 32] [--batch 256]
+        [--n-evals 64] [--size 32] [--batch 256] [--dev-ref 0.05]
     uv run python -m scripts.counterfactual data/<xx>/<cfg> --list             # runs and their task ids
     sbatch --array=0-<n-1> scripts/counterfactual.sbatch data/<xx>/<cfg> [...]  # one run per array task
 
@@ -12,7 +12,9 @@ Writes <run>/counterfactual/gen-<G>.npz (counts (genotypes, n_dev, n_mut, 128), 
 sigma_mut0) and settings.yaml. Generations already done are skipped (resume, or add generations with a smaller
 --every, or other --gens); --gens: only these generations (instead of --every); --grid MIN MAX N: both axes
 0 and N - 1 values geometrically spaced from MIN to MAX (instead of --dev / --mut; must hit 1, e.g. 0.01 10 32). Other
-settings than those of settings.yaml are refused. --task-id T (or $SLURM_ARRAY_TASK_ID): only the
+settings than those of settings.yaml are refused. --dev-ref S: for runs without developmental noise (s_d0 = 0,
+where every factor would give 0), the dev factors multiply S instead: absolute s_d = factor x S (sigma_dev0 of the
+npz = S, so `load` gives absolute values; settings.yaml records dev_ref). Runs with s_d0 > 0 are not affected. --task-id T (or $SLURM_ARRAY_TASK_ID): only the
 T-th run of --list. Read the results with `noise_counterfactual.load(run_dir)` (entropies, divergences).
 
 Genotypes: the individuals of the samples record at G (distinct niches, at most --size). Cost per generation:
@@ -60,6 +62,9 @@ def run_one(run_dir: Path, args):
     folder = run_dir / FOLDER
     settings = {"dev_factors": [float(x) for x in args.dev], "mut_factors": [float(x) for x in args.mut],
                 "n_evals": args.n_evals, "size": args.size, "every": args.every}
+    if args.dev_ref is not None and not original_values(run.config, run.experiment.policy, jax.tree.map(
+            lambda x: x[:1], run.load_sample(run.samples[0]).repertoire.genotypes))[0].any():
+        settings["dev_ref"] = args.dev_ref
     check_settings(folder, settings)
     if args.gens:
         missing = sorted(set(args.gens) - set(run.samples))
@@ -82,6 +87,8 @@ def run_one(run_dir: Path, args):
         rows = rows[np.unique(r.niche_ids[rows], return_index=True)[1]][:args.size]     # distinct individuals
         genotypes = jax.tree.map(lambda x: x[rows], r.genotypes)
         sd0, sm0 = original_values(run.config, run.experiment.policy, genotypes)
+        if args.dev_ref is not None and not sd0.any():
+            sd0 = np.full_like(sd0, args.dev_ref)       # no noise of its own: factors of an absolute reference
         # items: (genotype, s_d, s_m), padded to a multiple of the batch size
         g, d, m = (a.ravel() for a in np.meshgrid(np.arange(len(rows)), np.arange(n_d), np.arange(n_m), indexing="ij"))
         n = len(g)
@@ -115,6 +122,8 @@ def main():
     p.add_argument("--size", type=int, default=32, help="max genotypes per generation")
     p.add_argument("--batch", type=int, default=256, help="(genotype, s_d, s_m) items per call")
     p.add_argument("--key", type=int, default=0)
+    p.add_argument("--dev-ref", type=float, default=None,
+                   help="runs without developmental noise: dev factors multiply this absolute sigma")
     p.add_argument("--task-id", type=int, default=os.environ.get("SLURM_ARRAY_TASK_ID"))
     p.add_argument("--list", action="store_true")
     args = p.parse_args()

@@ -19,7 +19,7 @@ from scripts.figures.species_map import K, RUN, densities, species_colors
 from src.analysis.species_tree import load_tree
 from src.analysis.speciation import pooled_species
 from src.experiment import load_run
-from scripts.figures.species_events import EVENTS, EVENTS_WIDTH, FULL_HEIGHT, event_nodes, resolve
+from scripts.figures.species_events import EVENTS, EVENTS_WIDTH, event_nodes, resolve
 from src.figures.theme import INK, MUTED, WIDTH, figure, rgba, save
 from webui.explorer import task_geometry        # sets JAX to the CPU by default
 
@@ -29,6 +29,7 @@ EXTINCT = "#b0b0b0"
 BOX_PAD = (60, 1.5)  # generations, rows: margin of the event boxes around the lineages shown
 BOX_GAP = 6          # rows: lineages of an event further apart than this get separate boxes
 ALIVE_ROWS = 3.5    # rows per tip alive at the end (marker and label), 1 per extinct tip
+TREE_HEIGHT = 280                   # px: wider than tall, about 2:1 at its width (WIDTH - EVENTS_WIDTH)
 
 
 def prune(tree: dict, min_points: int) -> np.ndarray:
@@ -194,7 +195,7 @@ def tree_figure(run, tree: dict, events: list[dict], width: int, height: int):
     alive = np.flatnonzero(kept & (time == last))
     fig.add_scatter(x=time[alive], y=y[alive], mode="markers+text", cliponaxis=False,
                     text=[f" {tree['cluster'][i]}" for i in alive], textposition="middle right",
-                    textfont=dict(size=8, color=INK),
+                    textfont=dict(size=7, color=INK),
                     marker=dict(size=5, color=[colors[tree["cluster"][i]] for i in alive], line_width=0))
     return fig
 
@@ -202,4 +203,4 @@ def tree_figure(run, tree: dict, events: list[dict], width: int, height: int):
 if __name__ == "__main__":
     run = load_run(RUN)
     tree = load_tree(run.dir)
-    save(tree_figure(run, tree, EVENTS, WIDTH - EVENTS_WIDTH, FULL_HEIGHT), "species_tree", RUN)
+    save(tree_figure(run, tree, EVENTS, WIDTH - EVENTS_WIDTH, TREE_HEIGHT), "species_tree", RUN)

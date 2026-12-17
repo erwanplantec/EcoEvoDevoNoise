@@ -87,15 +87,17 @@ def js_bits(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return entropy_bits((p + q) / 2) - (entropy_bits(p) + entropy_bits(q)) / 2
 
 
-def metrics(counts: np.ndarray, dev_factors, mut_factors) -> dict[str, np.ndarray]:
-    """counts (..., n_dev, n_mut, 128), factors of the grid (1 and mut 0 must be in it). Arrays (..., n_dev, n_mut):
+def metrics(counts: np.ndarray, dev_factors, mut_factors, orig_dev: float = 1.0) -> dict[str, np.ndarray]:
+    """counts (..., n_dev, n_mut, 128), factors of the grid (1 and mut 0 must be in it). orig_dev: dev factor of
+    the originals D0 / M0 (0 for runs computed with a --dev-ref of scripts/counterfactual.py: no noise of their own).
+    Arrays (..., n_dev, n_mut):
         H        entropy of the distribution (bits): D(s_d) in column s_m = 0, M(s_d, s_m) elsewhere
         dH       H - H of the original of the same kind (D0 for s_m = 0, M0 elsewhere)
         JS_orig  JS divergence to that original
         JS_M0    JS divergence to M0 (the original mutational distribution), for all the distributions
         JS_dm    JS divergence between M(s_d, s_m) and D(s_d) (0 in column s_m = 0)"""
     dev_factors, mut_factors = list(dev_factors), list(mut_factors)
-    d0, m0, z = dev_factors.index(1.0), mut_factors.index(1.0), mut_factors.index(0.0)
+    d0, m0, z = dev_factors.index(orig_dev), mut_factors.index(1.0), mut_factors.index(0.0)
     dev = counts[..., z:z + 1, :]                                    # D(s_d), (..., n_dev, 1, 128)
     orig = np.where(np.arange(len(mut_factors))[:, None] == z,       # D0 or M0, (..., 1, n_mut, 128)
                     counts[..., d0:d0 + 1, z:z + 1, :], counts[..., d0:d0 + 1, m0:m0 + 1, :])
@@ -107,7 +109,8 @@ def metrics(counts: np.ndarray, dev_factors, mut_factors) -> dict[str, np.ndarra
 
 def load(run_dir: str | Path):
     """Long DataFrame of a run: one row per (generation, genotype, s_d, s_m), columns gen, niche, fitness,
-    desc_x, desc_y (descriptor of the genotype), dev_factor, mut_factor, sigma_dev, sigma_mut, kind ('dev' / 'mut'), and the metrics of `metrics`."""
+    desc_x, desc_y (descriptor of the genotype), dev_factor, mut_factor, sigma_dev, sigma_mut, kind ('dev' / 'mut'), and the metrics of `metrics`.
+    Runs computed with a dev_ref (settings.yaml): dev factors are of that absolute reference, originals at factor 0."""
     import pandas as pd
     import yaml
     folder = Path(run_dir) / FOLDER
@@ -116,7 +119,7 @@ def load(run_dir: str | Path):
     frames = []
     for path in sorted(folder.glob("gen-*.npz"), key=lambda p: int(p.stem[4:])):
         with np.load(path) as f:
-            m = metrics(f["counts"], dev_f, mut_f)
+            m = metrics(f["counts"], dev_f, mut_f, 0.0 if "dev_ref" in settings else 1.0)
             g, d, s = np.meshgrid(np.arange(len(f["niches"])), np.arange(len(dev_f)), np.arange(len(mut_f)),
                                   indexing="ij")
             frames.append(pd.DataFrame({

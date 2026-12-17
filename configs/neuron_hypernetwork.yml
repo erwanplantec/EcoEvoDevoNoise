@@ -4,7 +4,7 @@
 # Everything else is identical to configs/baseline.yml; the developmental noise (latent sigma) is swept.
 N: 4096                  # offspring per generation
 K: 1                     # one development / rollout per offspring
-train_steps: 15_000
+train_steps: 100_000
 nb_centroids: 512
 nb_init_genotypes: 1024
 
@@ -12,11 +12,10 @@ nb_init_genotypes: 1024
 policy:                  # development: z ~ N(0, sigma^2) -> W_in -> 1D deconvolutions -> per-neuron codes s -> W = s O s^T
   which: "neuron_hypernetwork"
   latents: 2             # as the hypernetwork
-  size: 32               # neurons, as the hypernetwork
+  size: 64               # neurons, as the hypernetwork
   sigma: 0.05            # developmental noise (fixed, not evolved), swept below
   synapse_channels: 8    # dimension of the neuron codes s
-  init_sz: 128           # channels of the first layer (22552 evolved parameters; 11213 for the hypernetwork)
-  mask_bias: 1.0         # all neurons alive in the initial genotypes (at 0, the outputs are dead in ~98 % of them)
+  init_sz: 64           # channels of the first layer (22552 evolved parameters; 11213 for the hypernetwork)
   ctrnn_dt: 0.1
   ctrnn_T: 1.0
 
@@ -36,7 +35,7 @@ task:
 
 repertoire:
   which: "me"
-  max_age: 5             # oldest age present in the repertoire (newborn = 1); same lifespan as the old max_age 4
+  max_age: 50             # oldest age present in the repertoire (newborn = 1); same lifespan as the old max_age 4
   replace_probability: 0.0
   extinction_probability: 0.0
 
@@ -47,7 +46,7 @@ mutation:
 
 intervention:            # only niches around the start position are viable during the warmup
   which: "warmup_viability"
-  warmup: 500
+  warmup: 200
   width: 0.1
   center: [0.15, 0.15]
 
@@ -56,24 +55,24 @@ logging:                 # repertoire metrics (coverage, fitness, genotypic / ph
   chunk_size: 100
 
 samples:
-  every: 100
+  every: 500
   size: 32
 
 population:              # every occupant, genotypes compressed by a random projection (clustering)
-  every: 10
+  every: 100
   projection_dim: 128
 
 genealogy: true          # parent niche of every newborn, every generation (exact lineages)
 
 checkpoints:
-  every: 500
+  every: 5000
   keep_last: 1
 
 evaluation:              # developmental / mutational distributions
-  every: 10              # 32 x 64 x 2 = 4096 rollouts, i.e. as many as one generation
+  every: 100              # 32 x 64 x 2 = 4096 rollouts, i.e. as many as one generation
   sample_size: 32
   K: 64
 
 sweep_on:
   policy:
-    sigma: [0.0, 0.05, 0.1]   # 0: deterministic (H(m) purely mutational); 0.05: as the hypernetwork; 0.1: stronger noise
+    sigma: [0.0, 0.01, 0.05, 0.1]   # 0: deterministic (H(m) purely mutational); 0.05: as the hypernetwork; 0.1: stronger noise

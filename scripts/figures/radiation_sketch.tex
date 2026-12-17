@@ -1,0 +1,193 @@
+% Sketch of an adaptive radiation conquering an abstract (plane) ecological space. Vertical stack of frames, time going
+% down, each frame a plane seen in perspective (one horizontal axis, one going in depth towards the top), showing the
+% realized distributions (niches) of the species, one color each. Frames: ecological opening (the space around the
+% basal species unavailable, hatched, until then); expansion of the ancestor over the opened space; niche splitting
+% (A and B share the ancestral niche); niche departure (C branches from B towards empty space, A expands to the left);
+% conquest (C takes over B's territory) and A divides again (D) on the left; extinction of B.
+%   latexmk -pdf -outdir=plots scripts/figures/radiation_sketch.tex      -> plots/radiation_sketch.pdf
+\documentclass[tikz, border=2pt]{standalone}
+\usepackage[scaled]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+
+% colors of src/figures/theme.py
+\definecolor{ink}{HTML}{191919}
+\definecolor{muted}{HTML}{666666}
+\definecolor{dev}{HTML}{008fd5}
+\definecolor{aqua}{HTML}{00b894}
+\definecolor{mut}{HTML}{fc4f30}
+\definecolor{violet}{HTML}{6a4ce2}
+\definecolor{yellow}{HTML}{f2a600}
+\definecolor{magenta}{HTML}{ee7fac}
+\definecolor{green}{HTML}{008a17}
+
+% a frame: plane coordinates (u, v) in [0, 1]^2, u horizontal, v in depth, drawn as a parallelogram (left and right
+% edges parallel); the depth shrinks by 1 / (1 + \K v), a slight foreshortening
+\def\W{3.55}    % width of the frame (cm)
+\def\H{1.5}     % height of the frame on the page without shrinking (cm)
+\def\K{0.3}     % strength of the foreshortening
+\def\S{0.6}     % slant of the depth axis: horizontal shift per unit of height
+\def\D{1.15}    % vertical distance between two frames (cm)
+\pgfmathdeclarefunction{pu}{2}{\pgfmathparse{(#1 - 0.5) * \W + \S * \H * #2 / (1 + \K * #2)}}
+\pgfmathdeclarefunction{pv}{2}{\pgfmathparse{\H * #2 / (1 + \K * #2)}}
+% wobble of an outline: factor of the radius at angle #1 (degrees), #2 = seed of the species (fixed: its shape),
+% #3 = time (changes the shape smoothly)
+\pgfmathdeclarefunction{wob}{3}{\pgfmathparse{1 + 0.07 * sin(2 * #1 + 97 * #2 + 31 * #3)
+    + 0.05 * sin(3 * #1 + 151 * #2 + 23 * #3) + 0.03 * sin(5 * #1 + 53 * #2 - 17 * #3)}}
+% point (u, v) of the current frame: (p cs:u=..., v=...)
+\tikzdeclarecoordinatesystem{p}{
+    \pgfkeys{/p/.cd, u/.store in=\pu, v/.store in=\pv, u=0, v=0, #1}
+    \pgfmathsetmacro\px{pu(\pu, \pv)} \pgfmathsetmacro\py{pv(\pu, \pv)}
+    \pgfpointxy{\px}{\py}
+}
+
+\begin{document}
+\begin{tikzpicture}[
+    x=1cm, y=1cm,
+    plane/.style={fill=muted!12, fill opacity=0.8},
+    axis/.style={draw=ink, line width=0.7pt},
+    variation/.style={dash pattern=on 2.5pt off 1.5pt},
+    unavailable/.style={draw=muted!70, line width=0.35pt},
+    every node/.style={font=\footnotesize, text=ink},
+]
+% one frame at height #1 (cm), #2 = style of the axes: realized (empty) or variation (variation) frame, #3 = what
+% is drawn on it
+\newcommand{\frameat}[3]{
+    \begin{scope}[yshift=#1 cm]
+        \fill[plane] (p cs:u=0, v=0) -- (p cs:u=1.1, v=0) -- (p cs:u=1.1, v=1.15) -- (p cs:u=0, v=1.15) -- cycle;
+        #3
+        \draw[axis, #2] (p cs:u=0, v=0) -- (p cs:u=1.1, v=0);
+        \draw[axis, #2] (p cs:u=0, v=0) -- (p cs:u=0, v=1.15);
+    \end{scope}
+}
+% outline of a niche: a wobbly ellipse in plane coordinates, drawn through the perspective (a plot: give it
+% outline/.style)
+% \outline{u}{v}{radius along u}{radius along v}{rotation (degrees)}{seed}{time}
+\tikzset{outline/.style={domain=0:356, samples=90, smooth cycle, variable=\a}}
+\newcommand{\outline}[7]{
+    plot (p cs:u={#1 + wob(\a, #6, #7) * (#3 * cos(\a) * cos(#5) - #4 * sin(\a) * sin(#5))},
+              v={#2 + wob(\a, #6, #7) * (#3 * cos(\a) * sin(#5) + #4 * sin(\a) * cos(#5))})
+}
+% a species: its realized distribution (default color: the ancestor's); its variation: mutational (red, widest) under
+% developmental (blue)
+% \species[color]{u}{v}{radius along u}{radius along v}{rotation}{seed}{time}, \variation: same without the color
+\newcommand{\species}[8][aqua]{\draw[outline, #1!80!ink, line width=0.7pt] \outline{#2}{#3}{#4}{#5}{#6}{#7}{#8};}
+\newcommand{\variation}[7]{
+    \draw[outline, mut!80!ink, line width=0.7pt] \outline{#1}{#2}{1.6 * #3}{1.6 * #4}{#5}{#6}{#7};
+    \draw[outline, dev!80!ink, line width=0.7pt] \outline{#1}{#2}{1.3 * #3}{1.3 * #4}{#5}{#6}{#7};
+}
+% ecological space unavailable: the whole plane but a pocket hatched, lines drawn by hand (pattern colors are not
+% rendered by every viewer)
+% \unavailable{u}{v}{radius along u}{radius along v}{rotation}{seed} of the available pocket
+\newcommand{\unavailable}[6]{
+    \begin{scope}[even odd rule, outline]  % options not allowed on a clip
+        \clip (p cs:u=0, v=0) -- (p cs:u=1.1, v=0) -- (p cs:u=1.1, v=1.15) -- (p cs:u=0, v=1.15) -- cycle
+            \outline{#1}{#2}{#3}{#4}{#5}{#6}{0};
+        \foreach \x in {-4, -3.88, ..., 3} \draw[unavailable] (\x, 0) -- ++(1.6, 1.6);
+    \end{scope}
+}
+
+% what each frame shows, from the top; time = index of the realized frame. Species (seed): ancestor (aqua, 0), A (violet, 1),
+% B (yellow, 2), C (magenta, 3), D (green, 4); each one changes smoothly from a frame to the next
+\def\content#1{\csname content#1\endcsname}
+\def\anc#1#2#3#4#5#6{\species{#1}{#2}{#3}{#4}{#5}{0}{#6}}
+\def\spA#1#2#3#4#5#6{\species[violet]{#1}{#2}{#3}{#4}{#5}{1}{#6}}
+\def\spB#1#2#3#4#5#6{\species[yellow]{#1}{#2}{#3}{#4}{#5}{2}{#6}}
+\def\spC#1#2#3#4#5#6{\species[magenta]{#1}{#2}{#3}{#4}{#5}{3}{#6}}
+\def\spD#1#2#3#4#5#6{\species[green]{#1}{#2}{#3}{#4}{#5}{4}{#6}}
+% ecological opening: the first species, in the only pocket of available ecological space
+\expandafter\def\csname content0\endcsname{
+    \unavailable{0.55}{0.42}{0.13}{0.22}{0}{5} \anc{0.55}{0.42}{0.07}{0.12}{0}{0}}
+% variation of the first species: developmental and mutational distributions, wide enough to produce the next niche
+% (the mutational one encloses it)
+\expandafter\def\csname variation1\endcsname{}   % a variation frame
+\expandafter\def\csname content1\endcsname{\variation{0.55}{0.41}{0.18}{0.2}{-3}{0}{0.5}
+    \node[dev!80!ink, font=\footnotesize] at (p cs:u=0.64, v=0.39) {$\mathbf{d}$};       % inside the developmental
+    \node[mut!80!ink, font=\footnotesize, right=1pt] at (p cs:u=0.86, v=0.47) {$\mathbf{m}$}; % next to the mutational
+}
+% expansion: the ancestor spreads over the opened space
+\expandafter\def\csname content2\endcsname{\anc{0.55}{0.4}{0.26}{0.29}{-5}{1}}
+% niche splitting: A and B share the ancestral niche
+\expandafter\def\csname content3\endcsname{
+    \spA{0.44}{0.41}{0.15}{0.26}{10}{2} \spB{0.66}{0.39}{0.15}{0.26}{-8}{2}}
+% niche departure: C branches from B towards the empty space on the right; A expands to the left (until the end)
+\expandafter\def\csname content4\endcsname{
+    \spA{0.39}{0.42}{0.19}{0.27}{14}{3} \spB{0.67}{0.4}{0.14}{0.25}{-4}{3} \spC{0.86}{0.46}{0.08}{0.13}{20}{3}}
+% conquest: C spreads over B's territory, B shrinks; A, which expanded to the left, divides there: D splits from it
+\expandafter\def\csname content5\endcsname{
+    \spD{0.21}{0.42}{0.12}{0.25}{-6}{4} \spA{0.44}{0.42}{0.13}{0.26}{14}{4} \spB{0.63}{0.38}{0.09}{0.17}{0}{4} \spC{0.8}{0.42}{0.2}{0.27}{10}{4}}
+% extinction of B
+\expandafter\def\csname content6\endcsname{\spD{0.2}{0.42}{0.13}{0.25}{-10}{5}
+    \spA{0.45}{0.43}{0.14}{0.26}{18}{5} \spC{0.77}{0.41}{0.22}{0.28}{6}{5}}
+
+% frames, from the top; drawn from the bottom up, each frame in front of the one below
+\foreach \i in {6, ..., 0} {
+    \pgfmathsetmacro\y{-\i * \D}
+    \ifcsname variation\i\endcsname \frameat{\y}{variation}{\content\i} \else \frameat{\y}{}{\content\i} \fi
+}
+
+% time axis: from the front left corner of the first frame down along the corners of the stack
+\draw[-{Stealth[length=5pt]}, ink, line width=0.7pt] (p cs:u=0, v=0) -- ++(0, -6 * \D - 0.5)
+    node[below=1pt, font=\footnotesize] {Time};
+
+% transitions between the first frames, left of the time axis and parallel to it, from the corner of a frame to the
+% corner of the next (stopping 0.12 cm short of both): variation (realized -> potential), then selection (potential -> realized)
+\foreach \i/\name in {0/variation, 1/selection} {
+    \draw[-{Stealth[length=4pt]}, ink, line width=0.6pt] (-0.5 * \W - 0.15, -\i * \D - 0.12)
+        -- node[left=1pt, font=\footnotesize] {\name} (-0.5 * \W - 0.15, -\i * \D - \D + 0.12);
+}
+% how variation is produced: genetic space -> morphospace -> ecological space, planes to the right of the first two
+% ecological frames, parallel to them (same heights and shape): realized row, then variation row (dashed); drawn from
+% the bottom up as the stack
+\pgfmathsetmacro\G{1.1 * \W + 0.69}    % horizontal distance between two columns of planes (cm): 0.69 cm apart
+% realized row: the basal species, as a distribution of morphotypes (its own shape, seed 7) and a single genotype
+\begin{scope}[xshift=\G cm]                                         % morphospace
+    \frameat{-\D}{variation}{\variation{0.5}{0.42}{0.1}{0.15}{-15}{7}{0.5}}   % developmental and mutational
+    \frameat{0}{}{\species{0.5}{0.42}{0.1}{0.15}{-15}{7}{0}}
+\end{scope}
+\begin{scope}[xshift=2 * \G cm]                                     % genetic space
+    % variation: the genotype (blue) and its mutational distribution, a circle in the plane (random isotropic mutations)
+    \frameat{-\D}{variation}{
+        \draw[outline, mut!80!ink, line width=0.7pt] plot (p cs:u={0.5 + 0.16 * cos(\a)}, v={0.42 + 0.16 * sin(\a)});
+        \fill[dev!80!ink] (p cs:u=0.5, v=0.42) circle (1.8pt);}
+    \frameat{0}{}{\fill[aqua!80!ink] (p cs:u=0.5, v=0.42) circle (1.8pt);}
+\end{scope}
+
+% names of the spaces, above the first row
+\foreach \c/\name in {0/{Ecological space ($\mathcal{E}$)}, 1/{Morphological space ($\mathcal{M}$)},
+        2/{Genetic space ($\mathcal{G}$)}} {
+    \begin{scope}[xshift=\c * \G cm]
+        \node[above=2pt, font=\small] at (p cs:u=0.55, v=1.15) {\name};
+    \end{scope}
+}
+
+% kind of each row, on the right of the genetic space
+\begin{scope}[xshift=2 * \G cm]
+    \node[right=6pt, font=\footnotesize] at (p cs:u=1.1, v=0.5) {Realized};
+    \node[right=6pt, font=\footnotesize] at ([yshift=-\D cm] p cs:u=1.1, v=0.5) {Potential};
+\end{scope}
+
+% phylogenetic tree, on the left of the stack, in the style of scripts/figures/species_phylogeny.py (rectangular
+% dendrogram in ink, extant species as dots at the tips, color of their outline, area ~ size): time down, from the
+% corner of the expansion frame (below the transition arrows) to the corner of the last one; each event at the middle
+% of the frame where it appears; lineages ordered as their niches (D, A, B, C)
+\def\ty#1{(-#1 * \D + 0.5 * \D)}                          % middle of frame #1
+\pgfmathsetmacro\xC{-0.5 * \W - 0.3}           % right of the tree, close to the time axis
+\pgfmathsetmacro\xB{\xC - 0.25} \pgfmathsetmacro\xanc{\xC - 0.44} \pgfmathsetmacro\xA{\xC - 0.63}
+\pgfmathsetmacro\xD{\xC - 0.88}
+\begin{scope}[ink, line width=0.9pt, line cap=round, line join=round]
+    \pgfmathsetmacro\yo{-2 * \D} \pgfmathsetmacro\ye{-6 * \D}
+    \pgfmathsetmacro\sAB{\ty{3}} \pgfmathsetmacro\sC{\ty{4}} \pgfmathsetmacro\sD{\ty{5}}
+    \pgfmathsetmacro\eB{\ty{6}}                                             % extinction of B
+    \draw (\xanc, \yo) -- (\xanc, \sAB);                                    % ancestor
+    \draw (\xA, \ye) -- (\xA, \sAB) -- (\xB, \sAB) -- (\xB, \eB);           % niche splitting: A and B
+    \draw (\xB, \sC) -| (\xC, \ye);                                         % niche departure: C from B
+    \draw (\xA, \sD) -| (\xD, \ye);                                         % A divides: D
+    \fill[yellow!80!ink] (\xB, \eB) circle (1.6pt);                         % B, at its extinction
+    \fill[green!80!ink] (\xD, \ye) circle (1.9pt);
+    \fill[violet!80!ink] (\xA, \ye) circle (2.1pt);
+    \fill[magenta!80!ink] (\xC, \ye) circle (2.6pt);
+\end{scope}
+\end{tikzpicture}
+\end{document}

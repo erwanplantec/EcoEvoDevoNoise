@@ -23,11 +23,11 @@ ANCESTOR = "#555555"
 SISTER = "#a8ddd0"          # light AQUA: a sister of the highlighted lineage
 LEVELS = 5                  # opacity levels of the cells
 FULL_HEIGHT = round(WIDTH / 2)                  # the whole figure: tree + events, ratio 2
-TOP, BOTTOM, GAP, ROW_GAP, LABELS = 4, 4, 4, 5, 16      # px
+TOP, BOTTOM, GAP, ROW_GAP, TITLE = 0, 4, 4, 4, 12       # px; TITLE: row title above the panels
 N_EVENTS = 5
 # square panels filling the height; the tree takes the rest of the width
-PANEL = (FULL_HEIGHT - TOP - BOTTOM - (N_EVENTS - 1) * ROW_GAP) / N_EVENTS
-EVENTS_WIDTH = round(LABELS + 3 * PANEL + 2 * GAP)
+PANEL = (FULL_HEIGHT - TOP - BOTTOM - N_EVENTS * TITLE - (N_EVENTS - 1) * ROW_GAP) / N_EVENTS
+EVENTS_WIDTH = round(3 * PANEL + 2 * GAP)
 
 # node rows of data/baseline_short/seed_9/species_tree.npz, found by scoring the events
 EVENTS = [
@@ -35,8 +35,10 @@ EVENTS = [
          panels=[[(239, ANCESTOR)], [(306, AQUA)], [(322, VIOLET)]]),
     dict(name="New niche", color="#ee7fac",
          panels=[[(287, ANCESTOR)], [(342, AQUA)], [(344, VIOLET)]]),
+    # AQUA: lineage 285 (2900) -> 323 (3100), absorbed into 326 (3200); VIOLET: the heir's lineage (271, 309); both kept
+    # by the pruning (scripts/count_events.py, re-absorption, overlap 0.99). Was 348 -> 359 (a single clustering)
     dict(name="Re-absorption", color="#2f9fd6",
-         panels=[[(348, AQUA)], [(350, VIOLET)], [(359, ANCESTOR)]]),
+         panels=[[(285, AQUA), (271, VIOLET)], [(323, AQUA), (309, VIOLET)], [(326, ANCESTOR)]]),
     # at 2500 the AQUA lineage has split: 211 carries on, 206 (its largest sister, most of the corridor taken from
     # VIOLET) has no child cluster
     dict(name="Replacement", color="#c94a00",
@@ -44,7 +46,7 @@ EVENTS = [
                  [(206, SISTER), (211, AQUA)]]),
     # an extinct lineage from elsewhere (75, born 1600, 3 clusters at 1700, gone after 2000, no heir) takes the upper
     # right area where VIOLET (ancestor of species 5, 17) was spread out; VIOLET keeps the diagonal corridor only
-    dict(name="Displacement", color="#008a17",
+    dict(name="Partial replacement by ephemeral", color="#008a17",
          panels=[[(62, VIOLET)], [(84, VIOLET), (85, AQUA), (90, AQUA), (92, AQUA)], [(177, VIOLET)]]),
 ]
 
@@ -99,15 +101,20 @@ def panel_colors(tree: dict, layers: list[tuple[int, str]]) -> list[str | None]:
 
 
 def events_figure(tree: dict, polygons: list, geometry: dict, width: int = EVENTS_WIDTH,
-                  height: int = FULL_HEIGHT):
-    n_rows = len(EVENTS)
-    assert n_rows == N_EVENTS
-    panel = (height - TOP - BOTTOM - (n_rows - 1) * ROW_GAP) / n_rows
-    left = width - 3 * panel - 2 * GAP                  # row labels
+                  height: int = FULL_HEIGHT, events: list | None = None):
+    """`events`: rows to draw (default EVENTS, the fig 3 panel; others: e.g. candidate events, any number of rows)."""
+    if events is None:
+        events = EVENTS
+        assert len(events) == N_EVENTS
+    n_rows = len(events)
+    panel = min((height - TOP - BOTTOM - n_rows * TITLE - (n_rows - 1) * ROW_GAP) / n_rows, (width - 2 * GAP) / 3)
+    side = width - 3 * panel - 2 * GAP                  # spare width, split on both sides
+    plot_height = height - TOP - TITLE - BOTTOM        # the first title is in the top margin
     fig = make_subplots(n_rows, 3, horizontal_spacing=GAP / (3 * panel + 2 * GAP),
-                        vertical_spacing=ROW_GAP / (height - TOP - BOTTOM))
-    fig.update_layout(width=width, height=height, showlegend=False, margin=dict(l=left, r=0, t=TOP, b=BOTTOM))
-    for r, event in enumerate(EVENTS):
+                        vertical_spacing=(ROW_GAP + TITLE) / plot_height)
+    fig.update_layout(width=width, height=height, showlegend=False,
+                      margin=dict(l=side / 2, r=side / 2, t=TOP + TITLE, b=BOTTOM))
+    for r, event in enumerate(events):
         for c, layers in enumerate(event["panels"]):
             alive = [(node, color) for node, color in (resolve(tree, item) for item in layers) if node is not None]
             if alive:
@@ -122,9 +129,9 @@ def events_figure(tree: dict, polygons: list, geometry: dict, width: int = EVENT
                                    yanchor="top", xref=f"{axis('x', r * 3 + c)} domain",
                                    yref=f"{axis('y', r * 3 + c)} domain", showarrow=False, borderpad=0,
                                    bgcolor="rgba(255,255,255,0.8)", font=dict(size=8, color=MUTED))
-        fig.add_annotation(text=f'<span style="color:{event["color"]}">●</span> {event["name"]}', x=0, y=0.5,
-                           xref="paper", yref=f"{axis('y', r * 3)} domain", xanchor="right", xshift=-3,
-                           textangle=-90, showarrow=False, font=dict(size=9, color=INK))
+        fig.add_annotation(text=f'<span style="color:{event["color"]}">●</span> {event["name"]}', x=0, y=1,
+                           xref="paper", yref=f"{axis('y', r * 3)} domain", xanchor="left", yanchor="bottom",
+                           yshift=1, borderpad=0, showarrow=False, font=dict(size=9, color=INK))
     fig.update_xaxes(range=[0, 1], visible=False)
     fig.update_yaxes(range=[0, 1], visible=False)
     return fig

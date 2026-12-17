@@ -5,7 +5,8 @@ plots/baseline_long/seed_<N>/species_mutational.{pdf,png} and species_mutational
                                                        [--combined-min-weight 0.3]
 
 Several seeds: also plots/baseline_long/species_variation, one column per seed (page width): the variational
-partition (each cell of the maze in the color of the species with the most mutants there, opacity: number of mutants)
+partition (each cell of the maze in the color of the species with the most mutants there, transparent where
+there are no mutants)
 above the species network (no labels; edges with w_ij < --combined-min-weight not drawn).
 
 Final generation (last checkpoint, the whole repertoire with full genotypes):
@@ -167,18 +168,17 @@ def network_figure(species: list[int], weights: np.ndarray, members: np.ndarray,
 
 def partition_image(mutants: dict[int, np.ndarray], colors: dict[int, str], grid: int = MAP_GRID) -> go.Image:
     """Variational partition: each cell of a grid x grid grid of the maze in the color of the species with the most
-    mutants there (counts smoothed by a gaussian of MAP_SMOOTH cells, ignoring walls); opacity grows with the
-    number of mutants in the cell (square root, saturated at its 90th
-    percentile over the non-empty cells), transparent where there are none."""
+    mutants there (counts smoothed by a gaussian of MAP_SMOOTH cells, ignoring walls), opaque; transparent where
+    there are no mutants."""
     counts = np.zeros((len(mutants), grid, grid))
     for i, m in enumerate(mutants.values()):
         cell = np.clip((m * grid).astype(int), 0, grid - 1)
         np.add.at(counts[i], (cell[:, 1], cell[:, 0]), 1)
     counts = gaussian_filter(counts, (0, MAP_SMOOTH, MAP_SMOOTH), mode="constant")      # less speckle where sparse
     total = counts.sum(0)
+    alpha = (total > 1e-3 * total.max()).astype(float)
     rgb = np.array([[int(c[k:k + 2], 16) for k in (1, 3, 5)] for c in (colors[s] for s in mutants)])
-    alpha = np.clip(total / np.quantile(total[total > 1e-3 * total.max()], 0.9), 0, 1) ** 0.5
-    z = np.concatenate([rgb[counts.argmax(0)], np.where(total > 1e-3 * total.max(), alpha, 0)[..., None]], -1)       # rows: y increasing
+    z = np.concatenate([rgb[counts.argmax(0)], alpha[..., None]], -1)       # rows: y increasing
     return go.Image(z=z, colormodel="rgba", x0=0.5 / grid, dx=1 / grid, y0=0.5 / grid, dy=1 / grid, hoverinfo="skip")
 
 
@@ -201,7 +201,7 @@ def combined_figure(seeds: list[tuple[str, dict, dict, np.ndarray, np.ndarray]],
                                 labels=False)
         fig.add_traces(traces, rows=2, cols=c)
         xy = np.array([[x, y] for t in traces for x, y in zip(t.x, t.y)])
-        center, half = (xy.max(0) + xy.min(0)) / 2, (xy.max(0) - xy.min(0)).max() / 2 * 1.15
+        center, half = (xy.max(0) + xy.min(0)) / 2, (xy.max(0) - xy.min(0)).max() / 2 * 1.25      # room for the markers
         fig.update_xaxes(range=[center[0] - half, center[0] + half], row=2, col=c)
         fig.update_yaxes(range=[center[1] - half, center[1] + half], row=2, col=c)
         fig.add_annotation(text=f"Seed {name[5:]}", x=0.5, y=1, xref=f"{'x' if c == 1 else f'x{c}'} domain",

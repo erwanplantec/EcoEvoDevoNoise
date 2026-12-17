@@ -1,0 +1,130 @@
+% Sketch of the separation of two species over time: time on x, ecological space on (y, z), one frame per time step
+% (as scripts/figures/colonization_sketch.tex). Each species has its realized (b, aqua, filled), developmental (d, blue)
+% and mutational (m, red) distribution, one contour each (as in scripts/figures/species_interactions.py); species 2
+% dashed. The species start intertwined; the realized distributions separate first, then the developmental ones, then
+% the mutational ones, which still overlap slightly at the end (overlap shaded). Above each frame, facing the reader, a
+% zoom on species 1: within the species, the developmental distributions of the individuals shrink and become different
+% from each other, their mutational distributions stay alike and close to the species' one.
+%   latexmk -pdf -outdir=plots scripts/figures/niche_sketch.tex      -> plots/niche_sketch.pdf
+\documentclass[tikz, border=2pt]{standalone}
+\usepackage[scaled]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{3d, arrows.meta}
+
+% colors of src/figures/theme.py
+\definecolor{ink}{HTML}{191919}
+\definecolor{muted}{HTML}{666666}
+\definecolor{dev}{HTML}{008fd5}
+\definecolor{aqua}{HTML}{00b894}
+\definecolor{mut}{HTML}{fc4f30}
+
+\begin{document}
+\begin{tikzpicture}[
+    x={(1.5cm, 0cm)}, y={(0.8cm, 0.5cm)}, z={(0cm, 1.25cm)},   % time, ecological space (y, z)
+    frame/.style={fill=muted!12, draw=muted!70, line width=0.4pt, fill opacity=0.6},
+    real/.style={draw=aqua!80!ink, line width=1.1pt},
+    real fill/.style={fill=aqua, opacity=0.3},
+    dev/.style={draw=dev, line width=0.7pt},
+    mut/.style={draw=mut, line width=0.7pt},
+    sp2/.style={dash pattern=on 2pt off 1.2pt},
+    every node/.style={font=\footnotesize, text=ink},
+]
+\def\W{3}       % size of a frame
+\def\D{1.9}     % time between frames
+\def\A{30}      % direction along which the species separate (degrees, in the frame)
+
+% time arrow
+\draw[-{Stealth[length=5pt]}, ink, line width=0.6pt] (0, 0, 0) -- (3 * \D + 1.7, 0, 0)
+    node[pos=1, below=3pt, anchor=north east] {Time};
+
+% one ellipse of a species: \blob{centre y}{centre z}{angle of the long axis}{long radius}{short radius}
+\newcommand{\blob}[5]{[rotate around={#3:(#1, #2)}] (#1, #2) ellipse [x radius=#4, y radius=#5]}
+
+% frames: {half distance, tilt, b radii, d radii, m radii, divergence of the individuals' d (zoom, 0 to 1)}
+\def\frames{
+        0/0.05/55/0.62/0.12/0.74/0.23/0.86/0.36/0,
+        1/0.3/35/0.52/0.13/0.65/0.26/0.78/0.42/0.45,
+        2/0.42/15/0.44/0.15/0.58/0.31/0.74/0.56/0.8,
+        3/0.56/0/0.4/0.16/0.52/0.3/0.7/0.62/1}
+% species 1 / 2 of a frame at -/+ half distance along \A; long axes perpendicular to \A, tilted by -/+ tilt (the two
+% species cross when the tilt is large)
+\newcommand{\species}{
+    \pgfmathsetmacro\ya{0.5 * \W - \h * cos(\A)} \pgfmathsetmacro\za{0.5 * \W - \h * sin(\A)}
+    \pgfmathsetmacro\yb{0.5 * \W + \h * cos(\A)} \pgfmathsetmacro\zb{0.5 * \W + \h * sin(\A)}
+    \pgfmathsetmacro\ra{90 + \A - \t} \pgfmathsetmacro\rb{90 + \A + \t}
+}
+\foreach \i/\h/\t/\ba/\bb/\da/\db/\ma/\mb/\P in \frames {
+    \species
+    \begin{scope}[canvas is yz plane at x=\i * \D]
+        \draw[frame] (0, 0) rectangle (\W, \W);
+        \begin{scope}       % overlap of the mutational distributions
+            \clip \blob{\ya}{\za}{\ra}{\ma}{\mb};
+            \fill[fill=mut, opacity=0.18] \blob{\yb}{\zb}{\rb}{\ma}{\mb};
+        \end{scope}
+        \fill[real fill] \blob{\ya}{\za}{\ra}{\ba}{\bb};
+        \fill[real fill] \blob{\yb}{\zb}{\rb}{\ba}{\bb};
+        \draw[mut] \blob{\ya}{\za}{\ra}{\ma}{\mb};
+        \draw[mut, sp2] \blob{\yb}{\zb}{\rb}{\ma}{\mb};
+        \draw[dev] \blob{\ya}{\za}{\ra}{\da}{\db};
+        \draw[dev, sp2] \blob{\yb}{\zb}{\rb}{\da}{\db};
+        \draw[real] \blob{\ya}{\za}{\ra}{\ba}{\bb};
+        \draw[real, sp2] \blob{\yb}{\zb}{\rb}{\ba}{\bb};
+    \end{scope}
+}
+
+% zooms on species 1 (intraspecific), one per frame: flat squares facing the reader, above the frames. Individuals:
+% realized behaviour (a point), developmental and mutational distributions (thin contours), over the species' (thick;
+% its d and m are the mixtures of those of its members). Over time the d of the individuals shrink and diverge from
+% each other (\P), their m stay alike and close to the species' m.
+\def\L{1.8}         % side of the zoomed square, in frame units, centred on species 1
+\def\Zs{1.8}        % side of a zoom (cm)
+\def\Zb{5.6}       % bottom of the zooms (cm, canvas)
+% individuals: {position along the long axis (x d long radius), across it (x d short radius), turn of their d}
+\def\inds{-0.72/0.3/45, -0.36/-0.35/-40, 0/0.3/70, 0.36/-0.3/-55, 0.72/0.25/35}
+\foreach \i/\h/\t/\ba/\bb/\da/\db/\ma/\mb/\P in \frames {
+    \species
+    \begin{scope}[canvas is yz plane at x=\i * \D]       % zoomed square
+        \draw[muted, line width=0.4pt, dash pattern=on 1.5pt off 1pt]
+            (\ya - 0.5 * \L, \za - 0.5 * \L) rectangle (\ya + 0.5 * \L, \za + 0.5 * \L);
+        \coordinate (zl) at (\ya - 0.5 * \L, \za + 0.5 * \L);
+        \coordinate (zr) at (\ya + 0.5 * \L, \za + 0.5 * \L);
+    \end{scope}
+    \pgfmathsetmacro\Zx{1.5 * \i * \D + 0.4 * \W - 0.5 * \Zs}      % left of the zoom (cm): centred on the frame
+    \begin{scope}[x=1cm, y=1cm, shift={(\Zx, \Zb)}]
+        \draw[frame] (0, 0) rectangle (\Zs, \Zs);
+        \draw[muted, line width=0.3pt] (zl) -- (0, 0) (zr) -- (\Zs, 0);
+        \begin{scope}[scale=\Zs / \L, shift={(0.5 * \L - \ya, 0.5 * \L - \za)}]    % coordinates of the frame
+            \clip (\ya - 0.5 * \L, \za - 0.5 * \L) rectangle (\ya + 0.5 * \L, \za + 0.5 * \L);
+            \fill[real fill] \blob{\ya}{\za}{\ra}{\ba}{\bb};
+            % individual: realized behaviour (\cy, \cz); its d moves from the species' centre to it, shrinks and
+            % turns with \P; its m stays near the species' m
+            \newcommand{\ind}{
+                \pgfmathsetmacro\cy{\ya + \s * \da * cos(\ra) + \p * \db * cos(\ra - 90)}
+                \pgfmathsetmacro\cz{\za + \s * \da * sin(\ra) + \p * \db * sin(\ra - 90)}
+                \pgfmathsetmacro\dy{\ya + \P * (\cy - \ya)} \pgfmathsetmacro\dz{\za + \P * (\cz - \za)}
+                \pgfmathsetmacro\my{\ya + 0.12 * (\cy - \ya)} \pgfmathsetmacro\mz{\za + 0.12 * (\cz - \za)}
+                \pgfmathsetmacro\dl{\da * (0.92 - 0.52 * \P)} \pgfmathsetmacro\ds{\db * (0.92 - 0.62 * \P)}
+                \pgfmathsetmacro\dr{\ra + \P * \r} \pgfmathsetmacro\mr{\ra + 0.12 * \r}
+            }
+            \draw[mut, line width=0.9pt] \blob{\ya}{\za}{\ra}{\ma}{\mb};
+            \draw[dev, line width=0.9pt] \blob{\ya}{\za}{\ra}{\da}{\db};
+            \draw[real, line width=0.9pt] \blob{\ya}{\za}{\ra}{\ba}{\bb};
+            \foreach \s/\p/\r in \inds {
+                \ind
+                \draw[mut, line width=0.3pt] \blob{\my}{\mz}{\mr}{0.93 * \ma}{0.93 * \mb};
+                \draw[dev, line width=0.3pt] \blob{\dy}{\dz}{\dr}{\dl}{\ds};
+                \fill[aqua!80!ink] (\cy, \cz) circle [radius=0.03];
+            }
+        \end{scope}
+    \end{scope}
+}
+
+% ecological space axes on the first frame
+\begin{scope}[canvas is yz plane at x=0]
+    \draw[-{Stealth[length=4pt]}, ink, line width=0.5pt] (0, 0) -- (\W + 0.25, 0);
+    \draw[-{Stealth[length=4pt]}, ink, line width=0.5pt] (0, 0) -- (0, \W + 0.25);
+\end{scope}
+\node[anchor=east, align=right] at (0, 0, 0.5 * \W) {Ecological\\space};
+\end{tikzpicture}
+\end{document}

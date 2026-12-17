@@ -2,6 +2,11 @@
 
     uv run python -m scripts.figures.counterfactual_matrices [--exp baseline] [--gens 500 1000 5000 15000]
     uv run python -m scripts.figures.counterfactual_matrices --exp baseline_long
+    uv run python -m scripts.figures.counterfactual_matrices --exp epigenetic_noise --by-combo [--gen 15000]
+
+--by-combo (sweep experiments): one column per combo of sweep.yaml, at generation --gen; output
+counterfactual_matrices_<gen>. Combos computed with a --dev-ref (no developmental noise of their own, see
+scripts/counterfactual.py): developmental factors of that absolute sigma, originals framed at factor 0.
 
 --gens: default, those of GENS computed for all the seeds.
 --region beyond: only the genotypes whose descriptor (final position) is beyond the corridor, in the upper-right
@@ -19,9 +24,11 @@ Mean over the sampled genotypes and the seeds. Columns: generations. Jet colorsc
 Cells are drawn as filled polygons (128 color bins): a heatmap is an image in a PDF, which viewers blur when they scale it.
 """
 import argparse
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import yaml
 from plotly.colors import get_colorscale, sample_colorscale
 from plotly.subplots import make_subplots
 
@@ -59,10 +66,21 @@ if __name__ == "__main__":
     p.add_argument("--exp", default="baseline")
     p.add_argument("--gens", type=int, nargs="+", default=None)
     p.add_argument("--region", choices=("all", "beyond", "corridor"), default="all")
+    p.add_argument("--by-combo", action="store_true", help="columns: combos of the sweep, at --gen")
+    p.add_argument("--gen", type=int, default=15_000, help="generation of --by-combo")
     args = p.parse_args()
 
     source = f"data/{args.exp}"
-    df = pd.concat([load(r).assign(seed=r.name) for r in find_runs(source)], ignore_index=True)
+    if args.by_combo:
+        args.gens = [args.gen]
+        combos = [c["name"] for c in yaml.safe_load((Path(source) / "sweep.yaml").read_text())]
+        runs = {c: find_runs(Path(source) / c) for c in combos}
+        df = pd.concat([load(r).assign(seed=f"{c}/{r.name}", col=c) for c, rs in runs.items() for r in rs],
+                       ignore_index=True)
+        ref = {c: yaml.safe_load((rs[0] / "counterfactual" / "settings.yaml").read_text()).get("dev_ref")
+               for c, rs in runs.items()}
+    else:
+        df = pd.concat([load(r).assign(seed=r.name) for r in find_runs(source)], ignore_index=True)
     if args.gens is None:
         args.gens = sorted(set(GENS).intersection(*(set(d.gen) for _, d in df.groupby("seed"))))
     df = df[df.gen.isin(args.gens)]
@@ -73,19 +91,27 @@ if __name__ == "__main__":
         lambda d: d.drop_duplicates().shape[0])
     args.gens = [g for g in args.gens if counts.get(g, 0) >= MIN_GENOTYPES]
     print({g: int(counts.get(g, 0)) for g in sorted(counts.index)})
-    mean = df.groupby(["gen", "dev_factor", "mut_factor"])[list(ROWS)].mean()
     dev_f, mut_f = sorted(df.dev_factor.unique()), sorted(df.mut_factor.unique())
     print(f"{df.seed.nunique()} seeds, {len(df) // (len(dev_f) * len(mut_f))} genotypes")
+    if args.by_combo:       # columns: combos
+        mean = df.groupby(["col", "dev_factor", "mut_factor"])[list(ROWS)].mean()
+        cols = combos
+        orig_dev = {c: 0.0 if ref[c] is not None else 1.0 for c in combos}
+        titles = [(f"σ = {float(c[6:]):g}" if c.startswith("sigma=") else c) + ("" if ref[c] is None else
+                  f"<br><sup>× {ref[c]:g} (absolute)</sup>") for c in combos]
+    else:                   # columns: generations
+        mean = df.groupby(["gen", "dev_factor", "mut_factor"])[list(ROWS)].mean()
+        cols = args.gens
+        orig_dev = {g: 1.0 for g in cols}
+        titles = [(f"{g // 1000}k" if g >= 1000 else str(g))
+                  + ("" if args.region == "all" else f"<br><sup>n = {counts[g]}</sup>") for g in cols]
 
-    n = len(args.gens)
-    fig = make_subplots(len(ROWS), n, horizontal_spacing=0.02, vertical_spacing=0.1,
-                        column_titles=[(f"{g // 1000}k" if g >= 1000 else str(g))
-                                       + ("" if args.region == "all" else f"<br><sup>n = {counts[g]}</sup>")
-                                       for g in args.gens])
+    n = len(cols)
+    fig = make_subplots(len(ROWS), n, horizontal_spacing=0.02, vertical_spacing=0.1, column_titles=titles)
     for r, (metric, name) in enumerate(ROWS.items()):
         z_all = mean[metric]
         lo, hi = float(z_all.min()), float(z_all.max())
-        for c, gen in enumerate(args.gens):
+        for c, gen in enumerate(cols):
             z = z_all.loc[gen].unstack("dev_factor").loc[mut_f, dev_f].to_numpy()    # rows: mutation
             # cells: filled polygons, one trace per color bin (vector in a PDF, fast with many cells)
             bins = np.round((z - lo) / (hi - lo) * (N_COLORS - 1)).astype(int)
@@ -109,7 +135,7 @@ if __name__ == "__main__":
                                         colorbar=dict(len=0.42, y=0.78 - 0.55 * r, thickness=10, tickfont_size=10, dtick=DTICK[metric],
                                                       title=dict(text=name, font_size=11))))
             for y0 in ((0, 1) if metric == "H" else (1,)):      # originals: D0 and M0, developmental noise 1
-                yi, xi = mut_f.index(float(y0)), dev_f.index(1.0)
+                yi, xi = mut_f.index(float(y0)), dev_f.index(orig_dev[gen])
                 fig.add_shape(type="rect", x0=xi - 0.5, x1=xi + 0.5, y0=yi - 0.5, y1=yi + 0.5,
                               line=dict(color=INK, width=1.5), row=r + 1, col=c + 1)
     fig.update_annotations(font_size=12)        # column titles
@@ -126,7 +152,8 @@ if __name__ == "__main__":
     fig.update_xaxes(tickangle=0)
     fig.add_annotation(text="Developmental noise (×)", x=0.5, y=0, xref="paper", yref="paper", yanchor="top",
                        yshift=-28, showarrow=False, font=dict(size=11, color=MUTED))
-    fig.add_annotation(text="Generation", x=0.5, y=1, xref="paper", yref="paper", yanchor="bottom",
+    fig.add_annotation(text=f"Developmental noise of the run, generation {args.gen // 1000}k" if args.by_combo
+                       else "Generation", x=0.5, y=1, xref="paper", yref="paper", yanchor="bottom",
                        yshift=22 if args.region == "all" else 36, showarrow=False, font=dict(size=11, color=MUTED))
     fig.update_yaxes(title_text="Mutation (×)", title_font_size=11, col=1)
     for c in range(2, n + 1):
@@ -135,6 +162,7 @@ if __name__ == "__main__":
         fig.update_xaxes(showticklabels=False, row=r)
     panel = (WIDTH - 140) / n
     fig.update_layout(width=WIDTH, height=int(len(ROWS) * panel + 120), margin=dict(l=60, r=90, t=50 if args.region == "all" else 64, b=50))
-    name = "counterfactual_matrices" + ("" if args.region == "all" else f"_{args.region}")
+    name = "counterfactual_matrices" + ("" if args.region == "all" else f"_{args.region}") \
+        + (f"_{args.gen}" if args.by_combo else "")
     save(fig, name, source)
     save(fig, name, source, formats=("html",))

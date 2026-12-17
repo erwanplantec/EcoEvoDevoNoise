@@ -114,6 +114,32 @@ def add_band(fig: go.Figure, x, mean, low, high, color: str, name: str | None = 
     return fig
 
 
+def enlarge(fig: go.Figure, k: float) -> go.Figure:
+    """Text, lines and markers k times their theme size, for a figure placed on a page k times wider than WIDTH
+    (e.g. k = 3: a 900 px panel in a 3000 px page). Call once, after all the traces, annotations and shapes."""
+    def axis(a):
+        a.update(tickfont_size=12 * k, title_font_size=13 * k, linewidth=1.5 * k, gridwidth=k,
+                 ticklabelstandoff=round(6 * k), title_standoff=round(10 * k))
+    fig.for_each_xaxis(axis)
+    fig.for_each_yaxis(axis)
+    fig.update_layout(font_size=13 * k, legend=dict(font_size=12 * k, itemwidth=30 * k))
+    if "coloraxis" in fig.layout and fig.layout.coloraxis.colorbar is not None:
+        cb = fig.layout.coloraxis.colorbar
+        cb.update(tickfont_size=11 * k, thickness=(cb.thickness or 8) * k, title_font_size=12 * k)
+    for a in fig.layout.annotations:
+        a.font.size = (a.font.size or 13) * k
+        a.yshift = (a.yshift or 0) * k
+    for s in fig.layout.shapes:
+        s.line.width = (s.line.width if s.line.width is not None else 2) * k
+    for t in fig.data:
+        if t.type == "scatter":
+            if t.line is not None:
+                t.line.width = (t.line.width if t.line.width is not None else 2) * k
+            if t.marker is not None:
+                t.marker.size = (t.marker.size if t.marker.size is not None else 8) * k
+    return fig
+
+
 def save(fig: go.Figure, name: str, source: str | Path | None = None,
          formats: Sequence[str] = ("pdf", "png"), scale: float = 3) -> Path:
     """Save to plots/<path of `source` in data/>/<name>.<format>, or plots/<name>.<format> without `source`.
